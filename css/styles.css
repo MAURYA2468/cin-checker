@@ -23,7 +23,7 @@
   --radius: 0.625rem;
   --radius-sm: 0.375rem;
   --hit-min: 44px;
-  --header-h: 4rem;
+  --header-h: 4.0625rem; /* ~65px at 360px width */
 
   /* Theme swatch reference colours (for menu previews only) */
   --swatch-white: #FFFFFF;
@@ -825,6 +825,7 @@ a {
 .summary-wrap {
   container-type: inline-size;
   container-name: summary;
+  scroll-margin-top: calc(var(--header-h) + 0.5rem);
   min-width: 0;
 }
 
