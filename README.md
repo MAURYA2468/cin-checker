@@ -1,0 +1,72 @@
+# CIN & LLPIN Checker
+
+A client-side web tool that validates and decodes lists of Indian **Corporate Identity Numbers (CIN)** and **LLPINs**. Paste a list or upload `.txt`, `.csv`, or `.tsv` files to check each entry locally in your browser.
+
+> **Format check only:** This tool checks structure and code tables only. It **cannot** confirm whether a company or LLP exists in Ministry of Corporate Affairs (MCA) records. Nothing you paste or upload is sent to a server.
+
+> **Unverified code tables:** None of the state/ROC codes or company type codes in `js/rules.js` have been verified against official MCA notifications or live MCA records. Treat decoded labels as informational and confirm critical entities directly on the official MCA portal.
+
+## Features
+
+- **Batch paste & cleaning:** Paste one identifier per line or separated by commas, tabs, semicolons, pipes, or spaces. Handles serial numbers (`1.`), invisible characters, trailing punctuation, and duplicate detection.
+- **File upload (client-side):** Choose or drag-and-drop up to **5** `.txt`, `.csv`, or `.tsv` files (**2 MB total**). Detects UTF-8/UTF-16 BOMs (with strict UTF-8 fallback to `windows-1252`), rejects empty/binary/Excel files with clear messages, parses quoted CSV/TSV fields, prompts for column selection when ambiguous, warns if cells contain `,`, `;`, or tabs, and enforces a **10,000-entry** limit on the final list.
+- **Detailed validation & decoder:** Reports every error with 1-based character positions and typo hints (e.g. `O` → `0`, missing hyphen in LLPIN). Invalid rows display their first error inline. Click any row/card (or press `Enter` / `Space` on its toggle button) to expand the listing status, proportional segment breakdown, errors, and warnings.
+- **Filtering, search & pagination:** Filter by `All`, `Valid`, `Warning`, `Invalid`, `Company`, or `LLP`, search across fields, and paginate 200 rows at a time for large lists.
+- **Export & sharing:** Formula-safe CSV export of filtered rows, **Copy invalid** (copies cleaned `value` entries strictly for invalid rows, excluding warnings), and URL hash (`#list=`) share links for shorter lists.
+- **Themes & accessibility:** **Match device** default with 4 light themes (`White`, `Cream`, `Mint`, `Mist`) and 3 dark themes (`Midnight`, `Dim`, `Warm brown`). Status badges pair an icon with a coloured word, tap targets are at least `44px`, form inputs are at least `16px`, and zoom is unlocked.
+
+## Project structure
+
+```text
+├── index.html          # Main page shell and theme menu
+├── favicon.svg         # App icon
+├── css/styles.css      # Theme tokens, two-panel layout, container queries
+├── js/
+│   ├── rules.js        # Unverified state/ROC and company type code tables
+│   ├── parser.js       # Pure parsing, validation, and segment breakdown
+│   ├── upload.js       # Pure file validation, decoding, and CSV/TSV extraction
+│   ├── ui.js           # Safe DOM rendering, 6-column table, cards, guide tables
+│   ├── export.js       # Formula-safe CSV, copy invalid, URL hash sharing
+│   └── main.js         # State wiring, upload queue, theme controller, events
+├── tests/
+│   ├── parser.test.js
+│   └── upload.test.js
+├── ai-chats/.gitkeep
+├── .gitignore
+├── package.json        # Node test script
+└── README.md
+```
+
+## Limits
+
+- Format validation only (no live MCA lookup).
+- Code tables (`STATES`, `UNCONFIRMED_STATES`, `TYPES`) are **not verified** against official MCA records.
+- File upload: max 5 files, 2 MB total, `.txt` / `.csv` / `.tsv` only (`.xlsx` / `.xls` must be saved as CSV or pasted).
+- Max 10,000 entries in the textarea after replacing or appending.
+- Share links are capped at 8,000 characters; use CSV export for longer lists.
+
+## Running locally
+
+Because this app uses ES modules, serve it over HTTP rather than opening `index.html` by double-click:
+
+```bash
+npx serve
+```
+
+Then open the local URL printed in the terminal.
+
+## Running tests
+
+Uses Node's built-in test runner (no dependencies required):
+
+```bash
+npm test
+```
+
+## Deploying to GitHub Pages
+
+1. Push this repository to GitHub (make sure it is public if you want free GitHub Pages hosting).
+2. In your repository on GitHub, open **Settings → Pages**.
+3. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+4. Choose your branch (for example `main`) and folder **`/ (root)`**, then click **Save**.
+5. GitHub will build the static site and display your live URL in that same **Settings → Pages** panel.

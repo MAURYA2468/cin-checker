@@ -1,0 +1,18 @@
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Dependencies & logs
+node_modules/
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+
+# Local archives & temp files
+*.zip
+.server.pid

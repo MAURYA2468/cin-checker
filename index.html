@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="white">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <title>FileSure CIN &amp; LLPIN Checker</title>
+  <meta name="description" content="Validate and decode lists of Indian Corporate Identity Numbers (CIN) and LLPINs directly in your browser. Format check only — no data leaves your device.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script>
+    // Apply saved or device-matched theme before first paint (no flash)
+    (function () {
+      var lightThemes = { white: 1, cream: 1, mint: 1, mist: 1 };
+      var darkThemes = { midnight: 1, dim: 1, brown: 1 };
+      var prefersDark = false;
+      try {
+        prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } catch (e) {}
+      var active = prefersDark ? 'midnight' : 'white';
+      try {
+        var raw = localStorage.getItem('cin-checker-theme-state');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.mode === 'light' && lightThemes[parsed.lastLight]) {
+            active = parsed.lastLight;
+          } else if (parsed && parsed.mode === 'dark' && darkThemes[parsed.lastDark]) {
+            active = parsed.lastDark;
+          }
+        }
+      } catch (e) {}
+      document.documentElement.dataset.theme = active;
+    })();
+  </script>
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="shell header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">CIN</span>
+        <div class="brand-copy">
+          <h1 class="brand-title">CIN &amp; LLPIN Checker</h1>
+          <p class="brand-sub">Format validator &amp; decoder · Runs locally in your browser</p>
+        </div>
+      </div>
+
+      <div class="header-actions theme-menu-wrap">
+        <button
+          type="button"
+          id="theme-btn"
+          class="icon-btn"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="theme-panel"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <span>Theme</span>
+        </button>
+
+        <div id="theme-panel" class="theme-panel" role="dialog" aria-label="Theme settings" hidden>
+          <button type="button" id="theme-device-btn" class="theme-option theme-device-btn" aria-pressed="true">
+            <span class="theme-swatch theme-swatch-device" aria-hidden="true"></span>
+            <span class="theme-option-name">Match device</span>
+            <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+          </button>
+
+          <div class="theme-divider" role="presentation"></div>
+
+          <div class="theme-polarity" role="group" aria-label="Theme brightness">
+            <button type="button" id="tab-light" class="theme-tab" aria-pressed="true" aria-controls="panel-light">Light</button>
+            <button type="button" id="tab-dark" class="theme-tab" aria-pressed="false" aria-controls="panel-dark">Dark</button>
+          </div>
+
+          <div id="panel-light" class="theme-list">
+            <button type="button" class="theme-option" data-theme-option="white" data-polarity="light" aria-pressed="false">
+              <span class="theme-swatch swatch-white" aria-hidden="true"></span>
+              <span class="theme-option-name">White</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+            <button type="button" class="theme-option" data-theme-option="cream" data-polarity="light" aria-pressed="false">
+              <span class="theme-swatch swatch-cream" aria-hidden="true"></span>
+              <span class="theme-option-name">Cream</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+            <button type="button" class="theme-option" data-theme-option="mint" data-polarity="light" aria-pressed="false">
+              <span class="theme-swatch swatch-mint" aria-hidden="true"></span>
+              <span class="theme-option-name">Mint</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+            <button type="button" class="theme-option" data-theme-option="mist" data-polarity="light" aria-pressed="false">
+              <span class="theme-swatch swatch-mist" aria-hidden="true"></span>
+              <span class="theme-option-name">Mist</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+          </div>
+
+          <div id="panel-dark" class="theme-list" hidden>
+            <button type="button" class="theme-option" data-theme-option="midnight" data-polarity="dark" aria-pressed="false">
+              <span class="theme-swatch swatch-midnight" aria-hidden="true"></span>
+              <span class="theme-option-name">Midnight</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+            <button type="button" class="theme-option" data-theme-option="dim" data-polarity="dark" aria-pressed="false">
+              <span class="theme-swatch swatch-dim" aria-hidden="true"></span>
+              <span class="theme-option-name">Dim</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+            <button type="button" class="theme-option" data-theme-option="brown" data-polarity="dark" aria-pressed="false">
+              <span class="theme-swatch swatch-brown" aria-hidden="true"></span>
+              <span class="theme-option-name">Warm brown</span>
+              <svg class="icon-svg theme-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="shell main-content">
+    <div class="workspace">
+      <aside class="pane-left" aria-labelledby="input-heading">
+        <div class="input-panel">
+          <div class="input-head">
+            <div class="input-label-row">
+              <label id="input-heading" for="input-text" class="section-label">Paste CINs or LLPINs</label>
+              <button type="button" id="upload-btn" class="btn btn-secondary btn-sm">Upload files</button>
+              <input type="file" id="file-input" class="sr-only" multiple accept=".txt,.csv,.tsv" tabindex="-1">
+            </div>
+            <span class="input-hint">or drop .txt, .csv or .tsv files here (max 5, 2 MB total). <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to check.</span>
+          </div>
+
+          <textarea
+            id="input-text"
+            class="paste-box"
+            rows="7"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Example:&#10;L17110MH1973PLC019786&#10;U72200KA2015PTC123456&#10;AAA-1234"
+          ></textarea>
+
+          <div id="upload-conflict-bar" class="upload-conflict-bar" role="region" aria-label="Choose how to load uploaded entries" hidden>
+            <p id="upload-conflict-text" class="upload-conflict-text"></p>
+            <div class="upload-conflict-actions">
+              <button type="button" id="upload-replace-btn" class="btn btn-primary btn-sm">Replace</button>
+              <button type="button" id="upload-append-btn" class="btn btn-secondary btn-sm">Append</button>
+              <button type="button" id="upload-cancel-btn" class="btn btn-ghost btn-sm">Cancel</button>
+            </div>
+          </div>
+
+          <ul id="upload-status-list" class="upload-status-list" aria-live="polite" hidden></ul>
+
+          <div class="action-row">
+            <div class="action-group">
+              <button type="button" id="check-btn" class="btn btn-primary">Check</button>
+              <button type="button" id="sample-btn" class="btn btn-secondary">Try sample data</button>
+              <button type="button" id="clear-btn" class="btn btn-ghost">Clear</button>
+            </div>
+            <div id="status-toast" class="status-toast" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="notice-bar" role="note">
+          <svg class="icon-svg notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M12 16v-4M12 8h.01"/>
+          </svg>
+          <span>
+            <strong>Format check only.</strong> Validates structure and code tables locally — it cannot confirm that a company or LLP exists in MCA records. Nothing leaves your browser.
+          </span>
+        </div>
+      </aside>
+
+      <section class="pane-right" aria-label="Validation results and guide">
+        <div class="summary-wrap" id="summary-wrap" hidden>
+          <div id="summary-grid" class="summary-grid"></div>
+        </div>
+
+        <div id="toolbar" class="toolbar" hidden>
+          <div class="filter-pills" role="group" aria-label="Filter results">
+            <button type="button" class="pill is-active" data-filter="all">All</button>
+            <button type="button" class="pill" data-filter="valid">Valid</button>
+            <button type="button" class="pill" data-filter="warning">Warning</button>
+            <button type="button" class="pill" data-filter="invalid">Invalid</button>
+            <button type="button" class="pill" data-filter="company">Company</button>
+            <button type="button" class="pill" data-filter="llp">LLP</button>
+          </div>
+
+          <div class="toolbar-right">
+            <label class="sr-only" for="search-input">Search results</label>
+            <input type="search" id="search-input" class="search-input" placeholder="Search code, state, year…">
+            <div class="toolbar-actions">
+              <button type="button" id="copy-invalid-btn" class="btn btn-secondary btn-sm">Copy invalid</button>
+              <button type="button" id="export-csv-btn" class="btn btn-secondary btn-sm">Export CSV</button>
+              <button type="button" id="share-link-btn" class="btn btn-secondary btn-sm">Share link</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="results-meta-row" class="results-meta-row" hidden>
+          <div id="results-meta" class="results-meta" role="status" aria-live="polite"></div>
+          <button type="button" id="guide-toggle-btn" class="link-btn" aria-expanded="false" aria-controls="guide-section">
+            How to read a CIN
+          </button>
+        </div>
+
+        <section id="guide-section" class="guide-panel" aria-labelledby="guide-heading">
+          <div class="section-head">
+            <h2 id="guide-heading">How to read a CIN</h2>
+            <p class="muted">A Corporate Identity Number (CIN) has 21 characters split into 6 segments. An LLPIN has 3 letters, a hyphen, and 4 digits (e.g. <code>AAA-1234</code>).</p>
+          </div>
+
+          <div class="decoder-strip decoder-example" aria-label="Example CIN breakdown for L17110MH1973PLC019786">
+            <div class="seg seg-listing">
+              <span class="seg-pos">1</span>
+              <span class="seg-text">L</span>
+              <span class="seg-label">Listing</span>
+              <span class="seg-meaning">L = Listed, U = Unlisted</span>
+            </div>
+            <div class="seg seg-industry">
+              <span class="seg-pos">2–6</span>
+              <span class="seg-text">17110</span>
+              <span class="seg-label">NIC code</span>
+              <span class="seg-meaning">5-digit industry code</span>
+            </div>
+            <div class="seg seg-state">
+              <span class="seg-pos">7–8</span>
+              <span class="seg-text">MH</span>
+              <span class="seg-label">State / ROC</span>
+              <span class="seg-meaning">Maharashtra</span>
+            </div>
+            <div class="seg seg-year">
+              <span class="seg-pos">9–12</span>
+              <span class="seg-text">1973</span>
+              <span class="seg-label">Year</span>
+              <span class="seg-meaning">Year of incorporation</span>
+            </div>
+            <div class="seg seg-type">
+              <span class="seg-pos">13–15</span>
+              <span class="seg-text">PLC</span>
+              <span class="seg-label">Type</span>
+              <span class="seg-meaning">Public limited</span>
+            </div>
+            <div class="seg seg-regNo">
+              <span class="seg-pos">16–21</span>
+              <span class="seg-text">019786</span>
+              <span class="seg-label">Reg. no.</span>
+              <span class="seg-meaning">6-digit ROC serial</span>
+            </div>
+          </div>
+
+          <div id="reference-section" class="reference-wrap">
+            <details class="ref-details">
+              <summary>Code reference: State / ROC &amp; Company type codes</summary>
+              <div class="ref-grid" id="reference-content"></div>
+            </details>
+          </div>
+        </section>
+
+        <div id="results-container" class="results-container" hidden></div>
+
+        <div id="show-more-wrap" class="show-more-wrap" hidden>
+          <button type="button" id="show-more-btn" class="btn btn-secondary">Show 200 more</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <p><strong>CIN &amp; LLPIN Checker</strong> — Format validation only. Verify critical entities directly on the official MCA portal.</p>
+      <p class="muted">No analytics, no cookies, no server uploads. All parsing runs locally in JavaScript.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
