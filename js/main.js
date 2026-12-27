@@ -1354,6 +1354,10 @@ searchInput.addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     state.search = searchInput.value;
+    if (state.search.trim()) {
+      state.guideOpen = false;
+      state.refOpen = false;
+    }
     state.visibleCount = PAGE_SIZE;
     updateUI();
   }, 150);
