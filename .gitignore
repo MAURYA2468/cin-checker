@@ -16,3 +16,4 @@ node_modules/
 # Local archives & temp files
 *.zip
 .server.pid
+run.bat

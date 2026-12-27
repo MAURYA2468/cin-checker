@@ -1,10 +1,12 @@
 // Pure client-side file validation, decoding, CSV/TSV/TXT parsing, and column detection.
 
+import { parsePdfContent } from './pdf-import.js';
+
 export const MAX_FILES = 5;
 export const MAX_TOTAL_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_ENTRIES = 10000;
 
-const ALLOWED_EXTENSIONS = new Set(['.txt', '.csv', '.tsv']);
+const ALLOWED_EXTENSIONS = new Set(['.txt', '.csv', '.tsv', '.pdf']);
 const EXCEL_EXTENSIONS = new Set(['.xlsx', '.xls']);
 
 const CIN_LIKE = /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/;
@@ -65,7 +67,7 @@ export function validateFileMeta(file) {
     return { ok: false, reason: 'Save the sheet as CSV, or copy the column and paste it.' };
   }
   if (!ALLOWED_EXTENSIONS.has(ext)) {
-    return { ok: false, reason: `Unsupported file type "${ext || 'none'}". Use .txt, .csv, or .tsv.` };
+    return { ok: false, reason: `Unsupported file type "${ext || 'none'}". Use .txt, .csv, .tsv, or .pdf.` };
   }
   if (!file.size) {
     return { ok: false, reason: 'File is empty.' };
@@ -355,7 +357,11 @@ export function parseFileContent(filename, bytes) {
     return { ok: false, name: filename, reason: 'Save the sheet as CSV, or copy the column and paste it.' };
   }
   if (!ALLOWED_EXTENSIONS.has(ext)) {
-    return { ok: false, name: filename, reason: `Unsupported file type "${ext || 'none'}". Use .txt, .csv, or .tsv.` };
+    return { ok: false, name: filename, reason: `Unsupported file type "${ext || 'none'}". Use .txt, .csv, .tsv, or .pdf.` };
+  }
+
+  if (ext === '.pdf') {
+    return parsePdfContent(filename, bytes);
   }
 
   const decoded = decodeBytes(bytes);

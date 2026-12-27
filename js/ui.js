@@ -320,7 +320,7 @@ export function renderReferenceTables(container) {
       el('h3', { text: 'Company type codes' }),
       el('p', { className: 'muted ref-note', text: 'Not verified against official MCA records.' }),
       makeTable(TYPES),
-      el('h3', { className: 'ref-subhead', text: 'Unconfirmed state / ROC codes (shown with warning)' }),
+      el('h3', { className: 'ref-subhead', text: 'Newer or alternate state / ROC codes (shown with warning)' }),
       makeTable(UNCONFIRMED_STATES)
     ])
   );

@@ -740,6 +740,10 @@ a {
   gap: 0.5rem;
 }
 
+.upload-conflict-bar .btn-ghost {
+  color: var(--text);
+}
+
 .upload-status-list {
   list-style: none;
   margin: 0.625rem 0 0;

@@ -1,6 +1,8 @@
 import { parseList, filterResults } from './parser.js';
 import { renderSummary, renderResults, renderReferenceTables } from './ui.js';
 import { downloadCsv, getInvalidLinesText, buildShareUrl, readSharedTextFromHash } from './export.js';
+import { downloadPdf } from './pdf-export.js';
+import { formatPdfStatusBanner } from './pdf-import.js';
 import {
   validateBatch,
   validateFileMeta,
@@ -55,6 +57,7 @@ const showMoreBtn = document.getElementById('show-more-btn');
 const searchInput = document.getElementById('search-input');
 const copyInvalidBtn = document.getElementById('copy-invalid-btn');
 const exportCsvBtn = document.getElementById('export-csv-btn');
+const exportPdfBtn = document.getElementById('export-pdf-btn');
 const shareLinkBtn = document.getElementById('share-link-btn');
 const themeBtn = document.getElementById('theme-btn');
 const themePanel = document.getElementById('theme-panel');
@@ -117,6 +120,7 @@ function updateUI() {
       : '0 matching rows.';
     copyInvalidBtn.disabled = !state.allResults.some((r) => r.status === 'invalid');
     exportCsvBtn.disabled = totalMatches === 0;
+    exportPdfBtn.disabled = totalMatches === 0;
   }
 
   renderResults(resultsContainer, {
@@ -230,7 +234,11 @@ function renderUploadStatuses() {
 function updatePendingStatuses(stateLabel, toneOverride) {
   if (!pendingUpload) return;
   for (const ref of pendingUpload.statusRefs) {
-    ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, stateLabel)}`;
+    if (ref.pdfMeta && stateLabel === 'cancelled') {
+      ref.message = `${ref.name} — ${formatPdfStatusBanner(ref.pdfMeta, 'cancelled')}`;
+    } else {
+      ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, stateLabel)}`;
+    }
     if (toneOverride) ref.tone = toneOverride;
   }
   renderUploadStatuses();
@@ -239,6 +247,7 @@ function updatePendingStatuses(stateLabel, toneOverride) {
 function hideConflictBar({ markCancelled = false } = {}) {
   if (markCancelled && pendingUpload) {
     updatePendingStatuses('cancelled', 'error');
+    fileInput.value = '';
   }
   pendingUpload = null;
   uploadConflictBar.hidden = true;
@@ -266,7 +275,12 @@ function applyEntries(entries, mode, label, statusRefs = []) {
     return false;
   }
   for (const ref of statusRefs) {
-    ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, 'loaded')} · Line numbers refer to the loaded list, not the original file.`;
+    if (ref.pdfMeta) {
+      const stage = mode === 'append' ? 'appended' : 'replaced';
+      ref.message = `${ref.name} — ${formatPdfStatusBanner(ref.pdfMeta, stage)}`;
+    } else {
+      ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, 'loaded')} · Line numbers refer to the loaded list, not the original file.`;
+    }
   }
   renderUploadStatuses();
   inputEl.value = merged.nextText;
@@ -295,6 +309,17 @@ function queueEntriesForLoad(entries, statusRefs, { appendToPending = false } = 
 }
 
 function buildReadyStatus(parsed, word = 'loaded') {
+  if (parsed.pdfMeta) {
+    const stage = word === 'ready' ? 'staged' : 'replaced';
+    const banner = formatPdfStatusBanner(parsed.pdfMeta, stage);
+    return {
+      name: parsed.name,
+      tone: parsed.source === 'external' ? 'warning' : 'ok',
+      pdfMeta: parsed.pdfMeta,
+      baseText: banner,
+      message: `${parsed.name} — ${banner}`
+    };
+  }
   const parts = [`${parsed.entries.length.toLocaleString('en-IN')} ${word}`];
   if (parsed.skippedEmpty > 0) {
     parts.push(`${parsed.skippedEmpty.toLocaleString('en-IN')} empty skipped`);
@@ -670,6 +695,29 @@ exportCsvBtn.addEventListener('click', () => {
   if (!filtered.length) return;
   downloadCsv(filtered);
   showToast(`Exported ${filtered.length.toLocaleString('en-IN')} rows to CSV.`);
+});
+
+const FILTER_LABELS = {
+  all: 'All rows',
+  valid: 'Valid format only',
+  warning: 'Warnings only',
+  invalid: 'Invalid only',
+  company: 'Companies only',
+  llp: 'LLPs only'
+};
+
+exportPdfBtn.addEventListener('click', () => {
+  const filtered = getFilteredResults();
+  if (!filtered.length) return;
+  const searchQuery = state.search.trim();
+  const isFiltered = state.filter !== 'all' || searchQuery.length > 0;
+  const filterLabel = FILTER_LABELS[state.filter] || state.filter;
+  const filename = downloadPdf(state.allResults, filtered, {
+    isFiltered,
+    filterLabel,
+    searchQuery
+  });
+  showToast(`Exported ${filtered.length.toLocaleString('en-IN')} rows to ${filename}.`);
 });
 
 copyInvalidBtn.addEventListener('click', async () => {

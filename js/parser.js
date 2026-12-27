@@ -28,9 +28,9 @@ export function splitInput(text) {
   return entries;
 }
 
-// Check one segment; positions are 1-based.
-function segment(errors, value, from, to, pattern, name, expected) {
-  const part = value.slice(from - 1, to);
+// Check one segment; positions are 1-based (code-point indexed).
+function segment(errors, chars, from, to, pattern, name, expected) {
+  const part = chars.slice(from - 1, to).join('');
   if (pattern.test(part)) return true;
   const where = from === to ? `Position ${from}` : `Positions ${from}-${to}`;
   const fixed = part.replace(/O/g, '0').replace(/I/g, '1');
@@ -41,47 +41,48 @@ function segment(errors, value, from, to, pattern, name, expected) {
 
 function checkCin(r, currentYear) {
   const v = r.value;
+  const chars = Array.from(v);
   const flag = (keys, level) => {
     for (const key of keys) {
       if (r.flags[key] !== 'error') r.flags[key] = level;
     }
   };
-  const wrongLength = v.length !== 21;
-  if (wrongLength) r.errors.push(`A CIN has 21 characters; this has ${v.length}.`);
-  const bad = v.match(/[^A-Z0-9]/g);
-  if (bad) r.errors.push(`Illegal characters: ${[...new Set(bad)].map((c) => (c === ' ' ? 'space' : c)).join(' ')}`);
+  const wrongLength = chars.length !== 21;
+  if (wrongLength) r.errors.push(`A CIN has 21 characters; this has ${chars.length}.`);
+  const bad = chars.filter((c) => !/^[A-Z0-9]$/.test(c));
+  if (bad.length) r.errors.push(`Illegal characters: ${[...new Set(bad)].map((c) => (c === ' ' ? 'space' : c)).join(' ')}`);
 
-  if (segment(r.errors, v, 1, 1, /^[LU]$/, 'listing status', 'L or U')) {
-    r.listing = v[0] === 'L' ? 'Listed' : 'Unlisted';
+  if (segment(r.errors, chars, 1, 1, /^[LU]$/, 'listing status', 'L or U')) {
+    r.listing = chars[0] === 'L' ? 'Listed' : 'Unlisted';
   }
-  if (segment(r.errors, v, 2, 6, /^\d{5}$/, 'industry code', '5 digits')) r.industry = v.slice(1, 6);
-  const code = v.slice(6, 8);
+  if (segment(r.errors, chars, 2, 6, /^\d{5}$/, 'industry code', '5 digits')) r.industry = chars.slice(1, 6).join('');
+  const code = chars.slice(6, 8).join('');
   if (STATES[code]) r.state = STATES[code];
   else if (UNCONFIRMED_STATES[code]) {
     r.state = UNCONFIRMED_STATES[code];
-    r.warnings.push(`State code "${code}" is a newer or alternate code that this tool has not verified.`);
+    r.warnings.push(`State code "${code}" is a newer or alternate ROC code — double-check against official MCA notices.`);
   } else r.errors.push(`Positions 7-8 (state): unknown code "${code}".`);
 
   if (wrongLength) {
     r.errors.push('Positions after 8 were not checked: characters may have shifted.');
     return;
   }
-  if (segment(r.errors, v, 9, 12, /^\d{4}$/, 'year', '4 digits')) {
-    const year = Number(v.slice(8, 12));
+  if (segment(r.errors, chars, 9, 12, /^\d{4}$/, 'year', '4 digits')) {
+    const year = Number(chars.slice(8, 12).join(''));
     if (year < 1850) r.errors.push(`Positions 9-12 (year): ${year} is too early.`);
     else if (year > currentYear) r.errors.push(`Positions 9-12 (year): ${year} is in the future.`);
     else r.year = year;
   }
-  const type = v.slice(12, 15);
+  const type = chars.slice(12, 15).join('');
   if (TYPES[type]) r.type = TYPES[type];
   else r.errors.push(`Positions 13-15 (company type): unknown code "${type}".`);
-  if (segment(r.errors, v, 16, 21, /^\d{6}$/, 'registration number', '6 digits')) r.regNo = v.slice(15);
+  if (segment(r.errors, chars, 16, 21, /^\d{6}$/, 'registration number', '6 digits')) r.regNo = chars.slice(15).join('');
 
-  if (v[0] === 'L' && type === 'OPC') {
+  if (chars[0] === 'L' && type === 'OPC') {
     r.errors.push('A one person company cannot be listed.');
     flag(['listing', 'type'], 'error');
   }
-  if (v[0] === 'L' && type === 'PTC') {
+  if (chars[0] === 'L' && type === 'PTC') {
     r.warnings.push('Marked listed, but the type is private limited. Please verify.');
     flag(['listing', 'type'], 'warning');
   }
@@ -99,17 +100,62 @@ function checkCin(r, currentYear) {
   }
 }
 
+function matchLlpinNearMiss(value) {
+  const m = value.match(/^([A-Z]{2,5})[\-\u2010-\u2015]([A-Z0-9]{4,6})$/);
+  if (!m) return null;
+  const [, left, right] = m;
+  if (left.length === 3 && /^\d{4}$/.test(right)) return null;
+  if (right.length >= 5 && (left.length < 2 || left.length > 4)) return null;
+  const isAllDigits = /^\d{4,6}$/.test(right);
+  const digitCount = (right.match(/[0-9]/g) || []).length;
+  const isLookalikeNum = (right.length === 4 && digitCount >= 2 && /^[0-9OIL]+$/.test(right))
+    || (right.length >= 5 && right.length <= 6 && digitCount >= 3 && /^[0-9OIL]+$/.test(right));
+  if (!isAllDigits && !isLookalikeNum) return null;
+  return [m[0], left, right];
+}
+
 export function parseEntry(entry, currentYear = new Date().getFullYear()) {
   const { value } = entry;
+  const charLen = Array.from(value).length;
   const r = { ...entry, kind: 'Unknown', errors: [], warnings: [], flags: {} };
   const llpin = value.match(/^([A-Z]{3})[\s\-\u2010-\u2015]*(\d{4})$/);
+  const llpinNearMiss = !llpin ? matchLlpinNearMiss(value) : null;
   if (llpin) {
     r.kind = 'LLP';
     const normal = `${llpin[1]}-${llpin[2]}`;
     if (value !== normal) r.errors.push(`Write an LLPIN with one hyphen. Did you mean ${normal}?`);
+    if (llpin[2] === '0000') {
+      r.warnings.push('LLPIN number is all zeros.');
+      r.flags.digits = 'warning';
+    }
     for (const field of ['listing', 'state', 'year', 'industry', 'regNo']) r[field] = 'Not applicable (LLPIN)';
     r.type = 'Limited liability partnership';
-  } else if (/\d/.test(value) && (value.length >= 15 || /^[LU]\d/.test(value))) {
+  } else if (llpinNearMiss) {
+    r.kind = 'LLP';
+    const [, letters, numPart] = llpinNearMiss;
+    if (letters.length !== 3) {
+      r.errors.push(`LLPIN must have 3 letters before the hyphen; found ${letters.length} ("${letters}").`);
+      r.flags.prefix = 'error';
+    }
+    if (/^\d+$/.test(numPart)) {
+      if (numPart.length !== 4) {
+        r.errors.push(`LLPIN must have 4 digits after the hyphen; found ${numPart.length} ("${numPart}").`);
+        r.flags.digits = 'error';
+      } else if (numPart === '0000') {
+        r.warnings.push('LLPIN number is all zeros.');
+        r.flags.digits = 'warning';
+      }
+    } else {
+      const fixed = numPart.replace(/O/g, '0').replace(/[IL]/g, '1');
+      const hint = fixed !== numPart && /^\d{4}$/.test(fixed)
+        ? ` Did you mean ${letters}-${fixed}?`
+        : '';
+      r.errors.push(`LLPIN number part must be 4 digits, found "${numPart}".${hint}`);
+      r.flags.digits = 'error';
+    }
+    for (const field of ['listing', 'state', 'year', 'industry', 'regNo']) r[field] = 'Not applicable (LLPIN)';
+    r.type = 'Limited liability partnership';
+  } else if (/\d/.test(value) && (charLen >= 15 || /^[LU]\d/.test(value))) {
     r.kind = 'Company';
     checkCin(r, currentYear);
   } else {
@@ -121,17 +167,31 @@ export function parseEntry(entry, currentYear = new Date().getFullYear()) {
 
 export function getSegments(result) {
   const v = result.value || '';
+  const chars = Array.from(v);
   if (result.kind === 'LLP') {
-    const ok = result.errors.length === 0;
-    const hasHyphen = v.includes('-');
+    const flags = result.flags || {};
+    const sepMatch = v.match(/^([A-Z]+)([\s\-\u2010-\u2015]*)([A-Z0-9]*)$/);
+    const prefix = sepMatch ? sepMatch[1] : chars.slice(0, 3).join('');
+    const sepRaw = sepMatch ? sepMatch[2] : '';
+    const digits = sepMatch ? sepMatch[3] : chars.slice(-4).join('');
+    const hasSingleHyphen = sepRaw === '-';
+    const prefixState = flags.prefix || (/^[A-Z]{3}$/.test(prefix) ? 'ok' : 'error');
+    const sepState = hasSingleHyphen ? 'ok' : 'error';
+    const digitsState = flags.digits || (/^\d{4}$/.test(digits) ? 'ok' : 'error');
+    const prefixLen = Array.from(prefix).length;
+    const digitsLen = Array.from(digits).length;
+    const digitsStart = hasSingleHyphen ? prefixLen + 2 : prefixLen + 2;
+    const digitsPos = hasSingleHyphen
+      ? `${digitsStart}–${digitsStart + Math.max(digitsLen - 1, 0)}`
+      : 'expected 5–8';
     return [
-      { key: 'prefix', label: 'Letters', pos: '1–3', text: v.slice(0, 3), meaning: '3 letters', state: /^[A-Z]{3}$/.test(v.slice(0, 3)) ? 'ok' : 'error' },
-      { key: 'sep', label: 'Hyphen', pos: '4', text: hasHyphen ? '-' : 'missing', meaning: 'Separator', state: ok ? 'ok' : 'error' },
-      { key: 'digits', label: 'Number', pos: hasHyphen ? '5–8' : 'expected 5–8', text: v.replace(/[^0-9]/g, '') || v.slice(-4), meaning: '4 digits', state: /^\d{4}$/.test(v.slice(-4)) && ok ? 'ok' : (v.match(/\d{4}$/) ? 'ok' : 'error') }
+      { key: 'prefix', label: 'Letters', pos: prefixLen > 0 ? `1–${prefixLen}` : 'expected 1–3', text: prefix || '—', meaning: '3 letters', state: prefixState },
+      { key: 'sep', label: 'Hyphen', pos: String(prefixLen + 1), text: sepRaw ? sepRaw : 'missing', meaning: 'Separator', state: sepState },
+      { key: 'digits', label: 'Number', pos: digitsPos, text: digits || '—', meaning: '4 digits', state: digitsState }
     ];
   }
   if (result.kind !== 'Company') return [];
-  const wrongLength = v.length !== 21;
+  const wrongLength = chars.length !== 21;
   const flags = result.flags || {};
   const defs = [
     { key: 'listing', label: 'Listing', pos: '1', from: 0, to: 1, meaning: result.listing || 'Invalid' },
@@ -142,7 +202,7 @@ export function getSegments(result) {
     { key: 'regNo', label: 'Reg. No.', pos: '16–21', from: 15, to: 21, meaning: result.regNo ? 'ROC serial' : 'Invalid' }
   ];
   return defs.map((d) => {
-    const text = v.slice(d.from, d.to);
+    const text = chars.slice(d.from, d.to).join('');
     const shifted = wrongLength && d.from >= 8;
     let state = 'ok';
     if (shifted) state = 'shifted';
