@@ -202,30 +202,6 @@ if (typeof ResizeObserver !== 'undefined') {
   if (siteHeader) stickyRo.observe(siteHeader);
   if (toolbar) stickyRo.observe(toolbar);
 }
-// Keep --table-wrap-w synced to the horizontal scroll wrapper's clientWidth
-// so expanded table drawers stay pinned inside the visible phone viewport.
-let observedTableWrap = null;
-let lastTableWrapW = -1;
-const tableWrapRo = typeof ResizeObserver !== 'undefined'
-  ? new ResizeObserver(() => syncTableWrapWidth())
-  : null;
-
-function syncTableWrapWidth() {
-  const wrap = resultsContainer ? resultsContainer.querySelector('.table-wrap') : null;
-  if (wrap !== observedTableWrap) {
-    if (tableWrapRo && observedTableWrap) tableWrapRo.unobserve(observedTableWrap);
-    observedTableWrap = wrap;
-    lastTableWrapW = -1;
-    if (tableWrapRo && observedTableWrap) tableWrapRo.observe(observedTableWrap);
-  }
-  if (!wrap) return;
-  const nextW = Math.round(wrap.clientWidth);
-  if (nextW > 0 && nextW !== lastTableWrapW) {
-    lastTableWrapW = nextW;
-    document.documentElement.style.setProperty('--table-wrap-w', `${nextW}px`);
-  }
-}
-
 syncStickyOffsets();
 
 let autoCheckTimer = null;
@@ -533,8 +509,6 @@ function updateUI() {
       }
     }
   });
-
-  syncTableWrapWidth();
 
   if (hasResults && shouldStagger) {
     const rows = resultsContainer.querySelectorAll('.data-row, .result-card');

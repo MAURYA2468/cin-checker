@@ -332,12 +332,12 @@ export function renderResults(container, {
       }, [
         el('td', { className: 'col-line mono muted', text: String(r.line) }),
         el('td', { className: 'col-id' }, idCellContent),
-        el('td', { className: 'col-kind', text: r.kind }),
+        el('td', { className: 'col-kind', 'data-label': 'Kind', text: r.kind }),
         el('td', { className: 'col-status' }, [makeBadge(r.status)]),
-        el('td', { className: 'col-listing', text: getDisplayField(r, 'listing', true) }),
-        el('td', { className: 'col-state', text: getDisplayField(r, 'state', true) }),
-        el('td', { className: 'col-type', text: r.type || '—' }),
-        el('td', { className: 'col-year mono', text: getDisplayField(r, 'year', true) }),
+        el('td', { className: 'col-listing', 'data-label': 'Listing', text: getDisplayField(r, 'listing', true) }),
+        el('td', { className: 'col-state', 'data-label': 'State', text: getDisplayField(r, 'state', true) }),
+        el('td', { className: 'col-type', 'data-label': 'Type', text: r.type || '—' }),
+        el('td', { className: 'col-year mono', 'data-label': 'Year', text: getDisplayField(r, 'year', true) }),
         el('td', { className: 'col-expand' }, [expandBtn])
       ]);
       tbody.appendChild(tr);
