@@ -17,7 +17,11 @@ import {
   sortResults,
   computeInsights,
   matchesInsightFilter,
-  getLinesTextByStatus
+  getLinesTextByStatus,
+  shouldShowCheckLoader,
+  formatFileSize,
+  buildSegmentSteps,
+  formatResultJson
 } from '../js/ui-helpers.js';
 import { parseEntry, parseList } from '../js/parser.js';
 
@@ -257,4 +261,29 @@ test('computeInsights and matchesInsightFilter group by state, type, and decade'
   assert.equal(results.filter((r) => matchesInsightFilter(r, { kind: 'state', value: 'Maharashtra' })).length, 2);
   assert.equal(results.filter((r) => matchesInsightFilter(r, { kind: 'decade', value: '1970s' })).length, 1);
   assert.equal(getLinesTextByStatus(results, 'valid').split('\n').length, 4);
+});
+
+test('motion/prompt-kit helpers: loader threshold, file size, segment steps, and JSON output', () => {
+  assert.equal(shouldShowCheckLoader(makeLines(249)), false);
+  assert.equal(shouldShowCheckLoader(makeLines(250)), true);
+
+  assert.equal(formatFileSize(0), '0 B');
+  assert.equal(formatFileSize(512), '512 B');
+  assert.equal(formatFileSize(2048), '2.0 KB');
+  assert.equal(formatFileSize(1.5 * 1024 * 1024), '1.50 MB');
+
+  const ok = parseEntry({ line: 1, raw: 'L17110MH1973PLC019786', value: 'L17110MH1973PLC019786' }, 2026);
+  const okSteps = buildSegmentSteps(ok);
+  assert.equal(okSteps.length, 6);
+  assert.ok(okSteps.every((s) => s.state === 'pass'));
+
+  const bad = parseEntry({ line: 2, raw: 'AAA-12O4', value: 'AAA-12O4' }, 2026);
+  const badSteps = buildSegmentSteps(bad);
+  assert.equal(badSteps.length, 3);
+  assert.equal(badSteps[2].state, 'error');
+
+  const parsedJson = JSON.parse(formatResultJson(bad));
+  assert.equal(parsedJson.value, 'AAA-12O4');
+  assert.equal(parsedJson.suggestion, 'AAA-1204');
+  assert.equal(parsedJson.status, 'invalid');
 });

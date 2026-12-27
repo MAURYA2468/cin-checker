@@ -28,7 +28,8 @@ A client-side web tool that validates and decodes lists of Indian **Corporate Id
 │   ├── upload.js       # Pure file validation, decoding, and CSV/TSV extraction
 │   ├── pdf-export.js   # Zero-dependency A4 PDF 1.4 generator with embedded payload
 │   ├── pdf-import.js   # Tool PDF round-trip loader & uncompressed PDF text scan
-│   ├── ui-helpers.js   # Pure auto-check, preset chips, counter, and view helpers
+│   ├── motion.js       # Zero-dependency CSS + WAAPI motion helpers
+│   ├── ui-helpers.js   # Pure auto-check, fixes, sorting, insights, JSON helpers
 │   ├── ui.js           # Safe DOM rendering, 8-column table, cards, guide tables
 │   ├── export.js       # Formula-safe CSV, copy invalid, URL hash sharing
 │   └── main.js         # State wiring, auto-check, upload queue, theme controller
@@ -79,3 +80,10 @@ npm test
 3. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
 4. Choose your branch (for example `main`) and folder **`/ (root)`**, then click **Save**.
 5. GitHub will build the static site and display your live URL in that same **Settings → Pages** panel.
+
+## Inspiration & Credits
+
+Animation patterns and UI polish were inspired by two MIT-licensed open-source projects (reimplemented from scratch in vanilla HTML, CSS, and JavaScript with zero dependencies):
+
+- [ibelick/motion-primitives](https://github.com/ibelick/motion-primitives) (MIT)
+- [ibelick/prompt-kit](https://github.com/ibelick/prompt-kit) (MIT)

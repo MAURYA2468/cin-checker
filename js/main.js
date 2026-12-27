@@ -24,8 +24,22 @@ import {
   removeDuplicatesFromText,
   sortResults,
   matchesInsightFilter,
-  getLinesTextByStatus
+  getLinesTextByStatus,
+  shouldShowCheckLoader,
+  formatFileSize
 } from './ui-helpers.js';
+import {
+  prefersReducedMotion,
+  revealHeadingWords,
+  animateGroup,
+  animateNumber,
+  attachSlidingIndicator,
+  animateProportionBar,
+  animateDisclosureOpen,
+  animatePopover,
+  attachSpotlight,
+  attachScrollProgress
+} from './motion.js';
 
 const PAGE_SIZE = 200;
 
@@ -54,7 +68,17 @@ const chipBtns = Array.from(document.querySelectorAll('.chip-btn[data-preset]'))
 const checkBtn = document.getElementById('check-btn');
 const clearBtn = document.getElementById('clear-btn');
 const autoCheckNote = document.getElementById('auto-check-note');
+const workLoader = document.getElementById('work-loader');
+const workLoaderText = document.getElementById('work-loader-text');
 const statusToast = document.getElementById('status-toast');
+const feedbackBar = document.getElementById('feedback-bar');
+const feedbackText = document.getElementById('feedback-text');
+const feedbackUndoBtn = document.getElementById('feedback-undo-btn');
+const backToTopBtn = document.getElementById('back-to-top-btn');
+const scrollProgressBar = document.getElementById('scroll-progress');
+const homeHeroTitle = document.querySelector('.home-hero-title');
+const filterPillsWrap = document.querySelector('.filter-pills');
+const viewToggleWrap = document.querySelector('.view-toggle');
 const summaryWrap = document.getElementById('summary-wrap');
 const summaryGrid = document.getElementById('summary-grid');
 const proportionBar = document.getElementById('proportion-bar');
@@ -76,6 +100,8 @@ const resultsContainer = document.getElementById('results-container');
 const showMoreWrap = document.getElementById('show-more-wrap');
 const showMoreBtn = document.getElementById('show-more-btn');
 const searchInput = document.getElementById('search-input');
+const mobileActionsBtn = document.getElementById('mobile-actions-btn');
+const toolbarActionsPanel = document.getElementById('toolbar-actions-panel');
 const copyValidBtn = document.getElementById('copy-valid-btn');
 const copyInvalidBtn = document.getElementById('copy-invalid-btn');
 const exportCsvBtn = document.getElementById('export-csv-btn');
@@ -109,13 +135,39 @@ const refContent = document.getElementById('reference-content');
 const filterPills = Array.from(document.querySelectorAll('.pill[data-filter]'));
 
 let toastTimer = null;
-function showToast(msg) {
+let feedbackTimer = null;
+const prevSummaryCounts = { total: 0, valid: 0, warning: 0, invalid: 0 };
+let lastAnimatedResultsRef = null;
+
+function showToast(msg, { toast = true, withUndo = false } = {}) {
   statusToast.textContent = msg;
   clearTimeout(toastTimer);
+  clearTimeout(feedbackTimer);
   if (msg) {
     toastTimer = setTimeout(() => { statusToast.textContent = ''; }, 3200);
+    if (toast) {
+      feedbackText.textContent = msg;
+      feedbackUndoBtn.hidden = !withUndo;
+      feedbackBar.hidden = false;
+      feedbackTimer = setTimeout(() => {
+        if (!feedbackUndoBtn.hidden && state.undoFix) return;
+        feedbackBar.hidden = true;
+      }, withUndo ? 6000 : 3200);
+    }
+  } else {
+    feedbackBar.hidden = true;
   }
 }
+
+function setLoader(active, label = 'Checking…') {
+  workLoader.hidden = !active;
+  workLoaderText.textContent = label;
+}
+
+const filterIndicator = attachSlidingIndicator(filterPillsWrap, '.pill.is-active');
+const viewIndicator = attachSlidingIndicator(viewToggleWrap, '.view-btn[aria-pressed="true"]');
+attachSpotlight(summaryGrid, '.stat-card');
+attachScrollProgress(scrollProgressBar);
 
 let autoCheckTimer = null;
 let isComposing = false;
@@ -161,7 +213,7 @@ function syncActionButtons(filtered = getFilteredResults()) {
     insightFilterChip.setAttribute('aria-label', `Remove ${state.insightFilter.kind} filter ${state.insightFilter.value}`);
   }
 
-  bulkActionsRow.hidden = applyAllFixesBtn.hidden && removeDupsBtn.hidden && insightFilterChip.hidden;
+  bulkActionsRow.hidden = applyAllFixesBtn.hidden && removeDupsBtn.hidden;
 }
 
 function updateComposerMeta() {
@@ -198,11 +250,14 @@ function clearUndoFix() {
   state.undoFix = null;
   undoBar.hidden = true;
   undoText.textContent = '';
+  feedbackUndoBtn.hidden = true;
 }
 
 function showUndoFix(from, to) {
-  undoText.textContent = `Applied fix: ${from} → ${to}`;
+  const msg = `Applied fix: ${from} → ${to}`;
+  undoText.textContent = msg;
   undoBar.hidden = false;
+  showToast(msg, { withUndo: true });
 }
 
 function handleApplyFix(result) {
@@ -234,8 +289,10 @@ function handleApplyAllSafeFixes() {
   state.undoFix = { previousText };
   inputEl.value = res.nextText;
   runCheck({ quiet: true });
-  undoText.textContent = `Applied ${res.count.toLocaleString('en-IN')} safe fix${res.count === 1 ? '' : 'es'}.`;
+  const msg = `Applied ${res.count.toLocaleString('en-IN')} safe fix${res.count === 1 ? '' : 'es'}.`;
+  undoText.textContent = msg;
   undoBar.hidden = false;
+  showToast(msg, { withUndo: true });
 }
 
 function handleRemoveDuplicates() {
@@ -245,8 +302,10 @@ function handleRemoveDuplicates() {
   state.undoFix = { previousText };
   inputEl.value = res.nextText;
   runCheck({ quiet: true });
-  undoText.textContent = `Removed ${res.count.toLocaleString('en-IN')} duplicate${res.count === 1 ? '' : 's'}.`;
+  const msg = `Removed ${res.count.toLocaleString('en-IN')} duplicate${res.count === 1 ? '' : 's'}.`;
+  undoText.textContent = msg;
   undoBar.hidden = false;
+  showToast(msg, { withUndo: true });
 }
 
 function handleSort(key) {
@@ -322,11 +381,40 @@ function updateUI() {
     pill.classList.toggle('is-active', pill.dataset.filter === state.filter);
   }
 
+  const isFreshResults = hasResults && state.allResults !== lastAnimatedResultsRef;
+  if (isFreshResults) {
+    lastAnimatedResultsRef = state.allResults;
+  } else if (!hasResults) {
+    lastAnimatedResultsRef = null;
+    prevSummaryCounts.total = 0;
+    prevSummaryCounts.valid = 0;
+    prevSummaryCounts.warning = 0;
+    prevSummaryCounts.invalid = 0;
+  }
+
   renderSummary(summaryGrid, summaryWrap, proportionBar, state.allResults, state.filter, (filter) => {
     state.filter = filter;
     state.visibleCount = PAGE_SIZE;
     updateUI();
   });
+
+  if (hasResults && isFreshResults) {
+    const statCards = Array.from(summaryGrid.querySelectorAll('.stat-card'));
+    const nextCounts = {
+      total: state.allResults.length,
+      valid: state.allResults.filter((r) => r.status === 'valid').length,
+      warning: state.allResults.filter((r) => r.status === 'warning').length,
+      invalid: state.allResults.filter((r) => r.status === 'invalid').length
+    };
+    const keys = ['total', 'valid', 'warning', 'invalid'];
+    statCards.forEach((card, i) => {
+      const valEl = card.querySelector('.stat-value');
+      if (valEl) animateNumber(valEl, prevSummaryCounts[keys[i]], nextCounts[keys[i]], 500);
+    });
+    Object.assign(prevSummaryCounts, nextCounts);
+    animateGroup(statCards, { stagger: 40, limit: 4 });
+    animateProportionBar(proportionBar, 600);
+  }
 
   const filtered = getFilteredResults();
 
@@ -356,16 +444,46 @@ function updateUI() {
     sortDir: state.sortDir,
     onSort: handleSort,
     onToggleExpand: (key) => {
-      if (state.expandedKeys.has(key)) state.expandedKeys.delete(key);
-      else state.expandedKeys.add(key);
+      const opening = !state.expandedKeys.has(key);
+      if (opening) state.expandedKeys.add(key);
+      else state.expandedKeys.delete(key);
       updateUI();
+      if (opening) {
+        const rowEl = resultsContainer.querySelector(`[data-row-key="${CSS.escape(key)}"]`);
+        const detail = rowEl
+          ? (rowEl.nextElementSibling && rowEl.nextElementSibling.classList.contains('detail-row')
+              ? rowEl.nextElementSibling
+              : rowEl.querySelector('.detail-block'))
+          : null;
+        if (detail) animateDisclosureOpen(detail);
+      }
       const btn = resultsContainer.querySelector(`[data-expand-key="${CSS.escape(key)}"]`);
       if (btn) btn.focus();
     },
     onResetFilters: resetFilters,
     onApplyFix: handleApplyFix,
-    onJumpToDuplicate: handleJumpToDuplicate
+    onJumpToDuplicate: handleJumpToDuplicate,
+    onCopyJson: async (jsonText) => {
+      try {
+        await navigator.clipboard.writeText(jsonText);
+        showToast('Copied decoded JSON to clipboard.');
+      } catch {
+        showToast('Could not copy JSON automatically.');
+      }
+    }
   });
+
+  if (hasResults && isFreshResults) {
+    const rows = resultsContainer.querySelectorAll('.data-row, .result-card');
+    animateGroup(rows, { stagger: 40, limit: 15 });
+  }
+
+  if (hasResults) {
+    requestAnimationFrame(() => {
+      filterIndicator.update(!isFreshResults);
+      viewIndicator.update(!isFreshResults);
+    });
+  }
 
   const remaining = filtered.length - state.visibleCount;
   if (hasResults && remaining > 0) {
@@ -379,9 +497,7 @@ function updateUI() {
   updateComposerMeta();
 }
 
-function runCheck({ scroll = false, quiet = false } = {}) {
-  cancelAutoCheck();
-  const text = inputEl.value;
+function executeCheck(text, { scroll = false, quiet = false } = {}) {
   const nextResults = parseList(text);
 
   if (quiet) {
@@ -408,16 +524,30 @@ function runCheck({ scroll = false, quiet = false } = {}) {
   state.guideOpen = false;
 
   if (!state.allResults.length) {
-    showToast('No identifiers found in the pasted text.');
+    showToast('No identifiers found in the pasted text.', { toast: true });
   } else {
-    showToast(`Checked ${state.allResults.length.toLocaleString('en-IN')} line${state.allResults.length === 1 ? '' : 's'}.`);
+    showToast(`Checked ${state.allResults.length.toLocaleString('en-IN')} line${state.allResults.length === 1 ? '' : 's'}.`, { toast: false });
   }
   updateUI();
 
   if (scroll && state.allResults.length > 0 && window.innerWidth < 900 && !summaryWrap.hidden) {
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = prefersReducedMotion();
     summaryWrap.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }
+}
+
+function runCheck({ scroll = false, quiet = false } = {}) {
+  cancelAutoCheck();
+  const text = inputEl.value;
+  if (!quiet && shouldShowCheckLoader(text)) {
+    setLoader(true, 'Checking large list…');
+    requestAnimationFrame(() => {
+      executeCheck(text, { scroll, quiet });
+      setLoader(false);
+    });
+    return;
+  }
+  executeCheck(text, { scroll, quiet });
 }
 
 function scheduleAutoCheck(delay) {
@@ -646,19 +776,26 @@ async function handleFiles(fileList) {
     }
 
     let bytes;
+    const isPdf = /\.pdf$/i.test(file.name);
+    if (isPdf) setLoader(true, `Reading ${file.name}…`);
     try {
       bytes = await readFileAsBytes(file);
     } catch {
+      if (isPdf) setLoader(false);
       if (myGen !== uploadGeneration) return;
-      nextStatuses.push({ name: file.name, tone: 'error', message: `${file.name} — Could not read file.` });
+      nextStatuses.push({ name: file.name, tone: 'error', message: `${file.name} (${formatFileSize(file.size)}) — Could not read file.` });
       continue;
     }
 
-    if (myGen !== uploadGeneration) return;
+    if (myGen !== uploadGeneration) {
+      if (isPdf) setLoader(false);
+      return;
+    }
 
     const parsed = parseFileContent(file.name, bytes);
+    if (isPdf) setLoader(false);
     if (!parsed.ok) {
-      nextStatuses.push({ name: file.name, tone: 'error', message: `${file.name} — ${parsed.reason}` });
+      nextStatuses.push({ name: file.name, tone: 'error', message: `${file.name} (${formatFileSize(file.size)}) — ${parsed.reason}` });
       continue;
     }
 
@@ -699,6 +836,8 @@ async function handleFiles(fileList) {
     }
 
     const readyRef = buildReadyStatus(parsed, 'ready');
+    const sizeLabel = formatFileSize(file.size);
+    readyRef.message = `${readyRef.name} (${sizeLabel}) — ${readyRef.baseText}`;
     nextStatuses.push(readyRef);
     readyEntries.push(...parsed.entries);
     readyRefs.push(readyRef);
@@ -802,7 +941,7 @@ function applyThemeState() {
 }
 
 function setThemeMenuOpen(open) {
-  themePanel.hidden = !open;
+  animatePopover(themePanel, open);
   themeBtn.setAttribute('aria-expanded', String(open));
 }
 
@@ -1019,13 +1158,23 @@ guideToggleBtn.addEventListener('click', () => {
 });
 
 undoBtn.addEventListener('click', handleUndoFix);
+feedbackUndoBtn.addEventListener('click', handleUndoFix);
+
+window.addEventListener('scroll', () => {
+  const showTop = window.scrollY > 360;
+  backToTopBtn.hidden = !showTop;
+}, { passive: true });
+
+backToTopBtn.addEventListener('click', () => {
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+});
 
 homeGuideBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
   if (state.guideOpen) {
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    guideSection.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+    animateDisclosureOpen(guideSection);
+    guideSection.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
   }
 });
 
@@ -1035,13 +1184,14 @@ homeRefBtn.addEventListener('click', () => {
   referenceDetails.open = willOpen;
   updateUI();
   if (willOpen) {
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    referenceDetails.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+    animateDisclosureOpen(guideSection);
+    referenceDetails.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
   }
 });
 
 referenceDetails.addEventListener('toggle', () => {
   homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
+  if (referenceDetails.open) animateDisclosureOpen(refContent);
 });
 
 filterPills.forEach((pill) => {
@@ -1119,6 +1269,12 @@ copyInvalidBtn.addEventListener('click', async () => {
   }
 });
 
+mobileActionsBtn.addEventListener('click', () => {
+  const open = mobileActionsBtn.getAttribute('aria-expanded') !== 'true';
+  mobileActionsBtn.setAttribute('aria-expanded', String(open));
+  toolbarActionsPanel.classList.toggle('is-open', open);
+});
+
 applyAllFixesBtn.addEventListener('click', handleApplyAllSafeFixes);
 removeDupsBtn.addEventListener('click', handleRemoveDuplicates);
 insightFilterChip.addEventListener('click', () => {
@@ -1155,6 +1311,8 @@ if (shared) {
   runCheck();
 } else {
   updateUI();
+  revealHeadingWords(homeHeroTitle, 600);
+  animateGroup(chipBtns, { stagger: 40, limit: 4 });
 }
 
 window.addEventListener('hashchange', () => {

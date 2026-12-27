@@ -1,6 +1,7 @@
 // Pure UI helpers for Phase 1 redesign (no DOM access).
 
 import { countNonEmptyLines } from './upload.js';
+import { getSegments } from './parser.js';
 
 export const AUTO_CHECK_LIMIT = 50;
 export const AUTO_CHECK_DELAY_TYPING = 700;
@@ -351,4 +352,49 @@ export function getLinesTextByStatus(results, status) {
     .filter((r) => r.status === status)
     .map((r) => r.value)
     .join('\n');
+}
+
+export const LARGE_CHECK_LOADER_LIMIT = 250;
+
+export function shouldShowCheckLoader(text) {
+  return countNonEmptyLines(String(text ?? '')) >= LARGE_CHECK_LOADER_LIMIT;
+}
+
+export function formatFileSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '0 B';
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function buildSegmentSteps(result) {
+  return getSegments(result).map((seg) => ({
+    label: seg.label,
+    pos: seg.pos,
+    text: seg.text,
+    detail: seg.meaning,
+    state: seg.state === 'error' ? 'error' : seg.state === 'warning' || seg.state === 'shifted' ? 'warning' : 'pass'
+  }));
+}
+
+export function formatResultJson(result) {
+  if (!result) return '{}';
+  const payload = {
+    line: result.line,
+    value: result.value,
+    kind: result.kind,
+    status: result.status,
+    listing: result.listing ?? null,
+    industry: result.industry ?? null,
+    state: result.state ?? null,
+    year: result.year ?? null,
+    type: result.type ?? null,
+    regNo: result.regNo ?? null,
+    errors: result.errors || [],
+    warnings: result.warnings || []
+  };
+  if (result.suggestion) payload.suggestion = result.suggestion;
+  if (result.duplicateOf) payload.duplicateOf = result.duplicateOf;
+  return JSON.stringify(payload, null, 2);
 }

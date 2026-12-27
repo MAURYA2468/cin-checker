@@ -1,6 +1,12 @@
 import { getSegments } from './parser.js';
 import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
-import { computeSummaryCounts, canApplySuggestion, computeInsights } from './ui-helpers.js';
+import {
+  computeSummaryCounts,
+  canApplySuggestion,
+  computeInsights,
+  buildSegmentSteps,
+  formatResultJson
+} from './ui-helpers.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -93,22 +99,63 @@ function getDisplayField(result, field, compact = false) {
   return val != null && val !== '' ? String(val) : '—';
 }
 
-function makeDetailBlock(result, { inputText, onApplyFix, onJumpToDuplicate }) {
+function makeStepsList(result) {
+  const steps = buildSegmentSteps(result);
+  if (!steps.length) return null;
+  const issues = steps.filter((s) => s.state !== 'pass');
+  if (!issues.length) {
+    return el('p', { className: 'all-pass-line', text: 'All segments pass.' });
+  }
+  const symbol = { warning: '!', error: '×' };
+  const word = { warning: 'Warning', error: 'Error' };
+  return el('ul', { className: 'steps-list', 'aria-label': 'Segment check issues' }, issues.map((step) =>
+    el('li', { className: `step-item is-${step.state}` }, [
+      el('span', { className: 'step-badge', 'aria-hidden': 'true', text: symbol[step.state] }),
+      el('div', { className: 'step-copy' }, [
+        el('strong', { text: `${word[step.state]} · ${step.label} (${step.pos}): ` }),
+        `${step.text} — ${step.detail}`
+      ])
+    ])
+  ));
+}
+
+function makeJsonCodeBlock(result, onCopyJson) {
+  const jsonText = formatResultJson(result);
+  return el('details', { className: 'json-details' }, [
+    el('summary', { text: 'Decoded JSON' }),
+    el('div', { className: 'code-block-wrap' }, [
+      el('button', {
+        type: 'button',
+        className: 'btn btn-secondary btn-sm code-block-copy',
+        onClick: (e) => {
+          e.stopPropagation();
+          if (onCopyJson) onCopyJson(jsonText);
+        },
+        text: 'Copy'
+      }),
+      el('pre', { className: 'code-block' }, [el('code', { text: jsonText })])
+    ])
+  ]);
+}
+
+function makeDetailBlock(result, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson }) {
   const children = [];
 
-  const metaLine = el('div', { className: 'detail-meta' }, [
-    el('span', {}, [el('strong', { text: 'Kind: ' }), result.kind]),
-    el('span', {}, [el('strong', { text: 'Listing: ' }), getDisplayField(result, 'listing')]),
-    el('span', { className: 'drawer-type-row' }, [el('strong', { text: 'Type: ' }), result.type || '—']),
-    el('span', {}, [el('strong', { text: 'Line: ' }), String(result.line)])
+  const metaLine = el('div', { className: 'detail-meta drawer-type-row' }, [
+    el('span', {}, [el('strong', { text: 'Type: ' }), result.type || '—'])
   ]);
   children.push(metaLine);
 
   const strip = makeDecoderStrip(result);
   if (strip) children.push(strip);
 
+  const steps = makeStepsList(result);
+  if (steps) children.push(steps);
+
   const issues = makeIssuesList(result);
   if (issues) children.push(el('div', { className: 'detail-issues' }, [issues]));
+
+  children.push(makeJsonCodeBlock(result, onCopyJson));
 
   if (result.suggestion && canApplySuggestion(inputText, result.line, result.raw, result.suggestion)) {
     children.push(
@@ -212,7 +259,8 @@ export function renderResults(container, {
   onToggleExpand,
   onResetFilters,
   onApplyFix,
-  onJumpToDuplicate
+  onJumpToDuplicate,
+  onCopyJson
 }) {
   if (!allResults.length) {
     container.hidden = true;
@@ -307,7 +355,7 @@ export function renderResults(container, {
       if (isExpanded) {
         tbody.appendChild(
           el('tr', { className: 'detail-row' }, [
-            el('td', { colspan: '9' }, [makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate })])
+            el('td', { colspan: '9' }, [makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson })])
           ])
         );
       }
@@ -404,7 +452,7 @@ export function renderResults(container, {
     );
 
     if (isExpanded) {
-      card.appendChild(makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate }));
+      card.appendChild(makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson }));
     }
 
     cardsWrap.appendChild(card);
