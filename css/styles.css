@@ -72,6 +72,19 @@ html[data-theme="white"] {
   --seg-4: #FEF3C7;
   --seg-5: #F3E8FF;
   --seg-6: #E2E8F0;
+
+  --row-odd: #FFFFFF;
+  --row-even: #EEF2F7;
+  --row-hover: #E2EAF4;
+  --row-expanded-odd: #E0EEFF;
+  --row-expanded-even: #ECE4F9;
+  --stripe-odd: #2563EB;
+  --stripe-even: #0F766E;
+  --stripe-drawer-odd: #7C3AED;
+  --stripe-drawer-even: #C2410C;
+  --stripe-valid: #15803D;
+  --stripe-warning: #B45309;
+  --stripe-invalid: #B91C1C;
 }
 
 html[data-theme="cream"] {
@@ -101,6 +114,19 @@ html[data-theme="cream"] {
   --seg-4: #FEF3C7;
   --seg-5: #F3E8FF;
   --seg-6: #EFE8D8;
+
+  --row-odd: #FCF9F0;
+  --row-even: #EFE7D3;
+  --row-hover: #E6DCC2;
+  --row-expanded-odd: #E0EFE6;
+  --row-expanded-even: #F4E4CE;
+  --stripe-odd: #167A5C;
+  --stripe-even: #9A3412;
+  --stripe-drawer-odd: #1D4ED8;
+  --stripe-drawer-even: #7E22CE;
+  --stripe-valid: #167A5C;
+  --stripe-warning: #B45309;
+  --stripe-invalid: #B91C1C;
 }
 
 html[data-theme="mint"] {
@@ -130,6 +156,19 @@ html[data-theme="mint"] {
   --seg-4: #FEF3C7;
   --seg-5: #EDE9FE;
   --seg-6: #E5EFEA;
+
+  --row-odd: #F4FBF7;
+  --row-even: #DFEFE6;
+  --row-hover: #CFE5D9;
+  --row-expanded-odd: #D6EEE2;
+  --row-expanded-even: #E0EBF6;
+  --stripe-odd: #0F766E;
+  --stripe-even: #0369A1;
+  --stripe-drawer-odd: #6D28D9;
+  --stripe-drawer-even: #A21CAF;
+  --stripe-valid: #0F766E;
+  --stripe-warning: #B45309;
+  --stripe-invalid: #B91C1C;
 }
 
 html[data-theme="mist"] {
@@ -159,6 +198,19 @@ html[data-theme="mist"] {
   --seg-4: #FEF3C7;
   --seg-5: #FCE7F3;
   --seg-6: #E8E6F5;
+
+  --row-odd: #F5F8FC;
+  --row-even: #E2E9F2;
+  --row-hover: #D4DFEC;
+  --row-expanded-odd: #D9E6F7;
+  --row-expanded-even: #EAE0F6;
+  --stripe-odd: #4F46E5;
+  --stripe-even: #9D174D;
+  --stripe-drawer-odd: #0D9488;
+  --stripe-drawer-even: #2563EB;
+  --stripe-valid: #15803D;
+  --stripe-warning: #B45309;
+  --stripe-invalid: #B91C1C;
 }
 
 /* Dark themes — midnight=AMOLED, dim=Gray, brown=One Dark */
@@ -189,6 +241,19 @@ html[data-theme="midnight"] {
   --seg-4: #422006;
   --seg-5: #3B0764;
   --seg-6: #27272A;
+
+  --row-odd: #111827;
+  --row-even: #1B2538;
+  --row-hover: #24324A;
+  --row-expanded-odd: #1A2F4B;
+  --row-expanded-even: #2B2344;
+  --stripe-odd: #38BDF8;
+  --stripe-even: #34D399;
+  --stripe-drawer-odd: #A78BFA;
+  --stripe-drawer-even: #FB923C;
+  --stripe-valid: #34D399;
+  --stripe-warning: #FBBF24;
+  --stripe-invalid: #F87171;
 }
 
 html[data-theme="dim"] {
@@ -218,6 +283,19 @@ html[data-theme="dim"] {
   --seg-4: #3D3117;
   --seg-5: #3A223A;
   --seg-6: #33333A;
+
+  --row-odd: #1E2530;
+  --row-even: #293241;
+  --row-hover: #333E50;
+  --row-expanded-odd: #24394E;
+  --row-expanded-even: #362F47;
+  --stripe-odd: #60A5FA;
+  --stripe-even: #4ADE80;
+  --stripe-drawer-odd: #FB923C;
+  --stripe-drawer-even: #C084FC;
+  --stripe-valid: #4ADE80;
+  --stripe-warning: #FBBF24;
+  --stripe-invalid: #FB7185;
 }
 
 html[data-theme="brown"] {
@@ -247,6 +325,19 @@ html[data-theme="brown"] {
   --seg-4: #413825;
   --seg-5: #3A2B45;
   --seg-6: #343944;
+
+  --row-odd: #231A14;
+  --row-even: #31241B;
+  --row-hover: #3E2F23;
+  --row-expanded-odd: #433122;
+  --row-expanded-even: #2D3542;
+  --stripe-odd: #61AFEF;
+  --stripe-even: #C678DD;
+  --stripe-drawer-odd: #E5C07B;
+  --stripe-drawer-even: #56B6C2;
+  --stripe-valid: #4ADE80;
+  --stripe-warning: #FBBF24;
+  --stripe-invalid: #F87171;
 }
 
 /* Dark-mode decoder colours & borders */
@@ -323,9 +414,9 @@ html[data-theme="brown"] .seg.is-warning {
 }
 
 /* White theme row hover & header separation (theme-aware, no hard-coded purple) */
-html[data-theme="white"] .results-table tr.data-row:hover td,
-html[data-theme="white"] .results-table tr.error-preview-row:hover td {
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+html[data-theme="white"] .results-table tr.data-row:not(.is-expanded):hover td,
+html[data-theme="white"] .results-table tr.error-preview-row:not(.is-expanded):hover td {
+  background: var(--row-hover);
 }
 
 html[data-theme="white"] .results-table th {
@@ -2018,9 +2109,35 @@ html.theme-transitioning .feedback-bar {
   cursor: pointer;
 }
 
-.results-table tr.data-row:hover td,
-.results-table tr.error-preview-row:hover td {
-  background: var(--surface);
+.results-table tr.data-row[data-parity="odd"],
+.results-table tr.error-preview-row[data-parity="odd"],
+.results-table tr.detail-row[data-parity="odd"] {
+  background: var(--row-odd);
+}
+
+.results-table tr.data-row[data-parity="even"],
+.results-table tr.error-preview-row[data-parity="even"],
+.results-table tr.detail-row[data-parity="even"] {
+  background: var(--row-even);
+}
+
+.results-table tr.data-row[data-parity="odd"] td,
+.results-table tr.error-preview-row[data-parity="odd"] td,
+.results-table tr.detail-row[data-parity="odd"] td {
+  background: var(--row-odd);
+}
+
+.results-table tr.data-row[data-parity="even"] td,
+.results-table tr.error-preview-row[data-parity="even"] td,
+.results-table tr.detail-row[data-parity="even"] td {
+  background: var(--row-even);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .results-table tr.data-row:not(.is-expanded):hover td,
+  .results-table tr.error-preview-row:not(.is-expanded):hover td {
+    background: var(--row-hover);
+  }
 }
 
 .results-table tr.data-row.has-error-preview td {
@@ -2028,9 +2145,20 @@ html.theme-transitioning .feedback-bar {
   padding-bottom: 0.375rem;
 }
 
+.results-table tr.data-row[data-parity="odd"].is-expanded td,
+.results-table tr.error-preview-row[data-parity="odd"].is-expanded td,
+.results-table tr.detail-row[data-parity="odd"] td {
+  background: var(--row-expanded-odd);
+}
+
+.results-table tr.data-row[data-parity="even"].is-expanded td,
+.results-table tr.error-preview-row[data-parity="even"].is-expanded td,
+.results-table tr.detail-row[data-parity="even"] td {
+  background: var(--row-expanded-even);
+}
+
 .results-table tr.data-row.is-expanded td,
 .results-table tr.error-preview-row.is-expanded td {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   border-bottom-color: transparent;
 }
 
@@ -2044,9 +2172,29 @@ html.theme-transitioning .feedback-bar {
 }
 
 .results-table tr.detail-row td {
-  background: var(--surface);
   padding: 0;
-  border-bottom: 1px solid var(--control-border);
+  border-bottom: 2px solid var(--border);
+}
+
+/* Alternating left stripes — desktop table uses td:first-child for reliable border-collapse painting */
+@media (min-width: 900px) {
+  .results-table tr.data-row[data-parity="odd"] > td:first-child,
+  .results-table tr.error-preview-row[data-parity="odd"] > td:first-child {
+    border-left: 4px solid var(--stripe-odd);
+  }
+
+  .results-table tr.data-row[data-parity="even"] > td:first-child,
+  .results-table tr.error-preview-row[data-parity="even"] > td:first-child {
+    border-left: 4px solid var(--stripe-even);
+  }
+
+  .results-table tr.detail-row[data-parity="odd"] > td:first-child {
+    border-left: 4px solid var(--stripe-drawer-odd);
+  }
+
+  .results-table tr.detail-row[data-parity="even"] > td:first-child {
+    border-left: 4px solid var(--stripe-drawer-even);
+  }
 }
 
 .detail-drawer-pin {
@@ -2089,15 +2237,52 @@ html.theme-transitioning .feedback-bar {
     box-sizing: border-box;
   }
 
-  .results-table tr.data-row.is-expanded,
-  .results-table tr.error-preview-row.is-expanded {
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  .results-table tr.data-row[data-parity="odd"],
+  .results-table tr.error-preview-row[data-parity="odd"] {
+    border-left: 4px solid var(--stripe-odd);
+  }
+
+  .results-table tr.data-row[data-parity="even"],
+  .results-table tr.error-preview-row[data-parity="even"] {
+    border-left: 4px solid var(--stripe-even);
+  }
+
+  .results-table tr.detail-row[data-parity="odd"] {
+    border-left: 4px solid var(--stripe-drawer-odd);
+  }
+
+  .results-table tr.detail-row[data-parity="even"] {
+    border-left: 4px solid var(--stripe-drawer-even);
+  }
+
+  .results-table tr.data-row[data-parity="odd"] td,
+  .results-table tr.data-row[data-parity="even"] td,
+  .results-table tr.error-preview-row[data-parity="odd"] td,
+  .results-table tr.error-preview-row[data-parity="even"] td,
+  .results-table tr.detail-row[data-parity="odd"] td,
+  .results-table tr.detail-row[data-parity="even"] td {
+    background: transparent;
+  }
+
+  .results-table tr.data-row[data-parity="odd"].is-expanded,
+  .results-table tr.error-preview-row[data-parity="odd"].is-expanded,
+  .results-table tr.detail-row[data-parity="odd"] {
+    background: var(--row-expanded-odd);
+  }
+
+  .results-table tr.data-row[data-parity="even"].is-expanded,
+  .results-table tr.error-preview-row[data-parity="even"].is-expanded,
+  .results-table tr.detail-row[data-parity="even"] {
+    background: var(--row-expanded-even);
   }
 
   .results-table tr.data-row.is-expanded td,
   .results-table tr.data-row.is-expanded:hover td,
   .results-table tr.error-preview-row.is-expanded td,
-  .results-table tr.error-preview-row.is-expanded:hover td {
+  .results-table tr.error-preview-row.is-expanded:hover td,
+  .results-table tr.detail-row td,
+  .results-table tr.detail-row[data-parity="odd"] td,
+  .results-table tr.detail-row[data-parity="even"] td {
     background: transparent;
   }
 
@@ -2224,7 +2409,7 @@ html.theme-transitioning .feedback-bar {
   .results-table tr.detail-row {
     display: block;
     width: 100%;
-    border-bottom: 1px solid var(--control-border);
+    border-bottom: 2px solid var(--border);
   }
 
   .results-table tr.detail-row td {
@@ -2240,7 +2425,7 @@ html.theme-transitioning .feedback-bar {
     position: static;
     width: 100%;
     max-width: 100%;
-    padding: 0.625rem;
+    padding: 0.625rem 0.625rem 0.875rem;
     box-sizing: border-box;
     overflow-wrap: anywhere;
   }
@@ -2490,12 +2675,85 @@ html.theme-transitioning .feedback-bar {
 .result-card {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--row-odd);
   padding: 0.875rem;
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
   min-width: 0;
+  box-sizing: border-box;
+}
+
+.result-card[data-parity="odd"] {
+  background: var(--row-odd);
+  border-left: 4px solid var(--stripe-odd);
+}
+
+.result-card[data-parity="even"] {
+  background: var(--row-even);
+  border-left: 4px solid var(--stripe-even);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .result-card:not(.is-expanded):hover {
+    background: var(--row-hover);
+  }
+}
+
+.result-card[data-parity="odd"].is-expanded {
+  background: var(--row-expanded-odd);
+}
+
+.result-card[data-parity="even"].is-expanded {
+  background: var(--row-expanded-even);
+}
+
+/* Flush drawer stripe replacing the outer card stripe on the expanded section (no double lines) */
+.result-card.is-expanded > .detail-block {
+  background: inherit;
+  margin-inline-start: calc(-0.875rem - 4px);
+  margin-inline-end: -0.875rem;
+  margin-bottom: -0.875rem;
+  padding: 0.75rem 0.875rem 0.875rem;
+  border-top: 1px solid var(--border);
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+  box-sizing: border-box;
+}
+
+.result-card[data-parity="odd"].is-expanded > .detail-block {
+  border-left: 4px solid var(--stripe-drawer-odd);
+}
+
+.result-card[data-parity="even"].is-expanded > .detail-block {
+  border-left: 4px solid var(--stripe-drawer-even);
+}
+
+/* Duplicate-jump highlight pulse overrides parity & expanded backgrounds cleanly */
+.results-table tr.data-row.is-jump-highlight td,
+.results-table tr.data-row.is-jump-highlight[data-parity="odd"] td,
+.results-table tr.data-row.is-jump-highlight[data-parity="even"] td,
+.result-card.is-jump-highlight,
+.result-card.is-jump-highlight[data-parity="odd"],
+.result-card.is-jump-highlight[data-parity="even"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+@media (max-width: 899px) {
+  .results-table tr.data-row.is-jump-highlight,
+  .results-table tr.data-row.is-jump-highlight[data-parity="odd"],
+  .results-table tr.data-row.is-jump-highlight[data-parity="even"] {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  }
+
+  .results-table tr.data-row.is-jump-highlight td {
+    outline: none;
+    background: transparent;
+  }
 }
 
 .card-top {

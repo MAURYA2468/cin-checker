@@ -291,7 +291,8 @@ export function renderResults(container, {
 
   if (viewMode === 'table') {
     const tbody = el('tbody');
-    slice.forEach((r) => {
+    slice.forEach((r, i) => {
+      const parity = i % 2 === 0 ? 'odd' : 'even';
       const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
       const isExpanded = expandedKeys.has(key);
       const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
@@ -328,6 +329,8 @@ export function renderResults(container, {
       const tr = el('tr', {
         className: `data-row ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
         'data-row-key': key,
+        'data-parity': parity,
+        'data-status': r.status,
         onClick: () => onToggleExpand(key)
       }, [
         el('td', { className: 'col-line mono muted', text: String(r.line) }),
@@ -344,7 +347,12 @@ export function renderResults(container, {
 
       if (hasFirstError) {
         tbody.appendChild(
-          el('tr', { className: `error-preview-row ${isExpanded ? 'is-expanded' : ''}`.trim(), onClick: () => onToggleExpand(key) }, [
+          el('tr', {
+            className: `error-preview-row ${isExpanded ? 'is-expanded' : ''}`.trim(),
+            'data-parity': parity,
+            'data-status': r.status,
+            onClick: () => onToggleExpand(key)
+          }, [
             el('td', { colspan: '9' }, [
               el('p', { className: 'error-preview-text', text: r.errors[0] })
             ])
@@ -354,7 +362,11 @@ export function renderResults(container, {
 
       if (isExpanded) {
         tbody.appendChild(
-          el('tr', { className: 'detail-row' }, [
+          el('tr', {
+            className: 'detail-row',
+            'data-parity': parity,
+            'data-status': r.status
+          }, [
             el('td', { colspan: '9' }, [
               el('div', { className: 'detail-drawer-pin' }, [
                 makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson })
@@ -406,7 +418,8 @@ export function renderResults(container, {
 
   // Cards view
   const cardsWrap = el('div', { className: 'cards-list' });
-  slice.forEach((r) => {
+  slice.forEach((r, i) => {
+    const parity = i % 2 === 0 ? 'odd' : 'even';
     const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
     const isExpanded = expandedKeys.has(key);
     const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
@@ -424,7 +437,12 @@ export function renderResults(container, {
       );
     }
 
-    const card = el('article', { className: 'result-card', 'data-row-key': key }, [
+    const card = el('article', {
+      className: `result-card ${isExpanded ? 'is-expanded' : ''}`.trim(),
+      'data-row-key': key,
+      'data-parity': parity,
+      'data-status': r.status
+    }, [
       el('div', { className: 'card-top' }, [
         el('div', { className: 'card-id-group' }, [
           el('div', { className: 'card-id', text: r.value }),
