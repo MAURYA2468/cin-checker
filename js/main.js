@@ -3,6 +3,7 @@ import { renderSummary, renderResults, renderInsights, renderReferenceTables } f
 import { downloadCsv, buildShareUrl, readSharedTextFromHash } from './export.js';
 import { downloadPdf } from './pdf-export.js';
 import { formatPdfStatusBanner } from './pdf-import.js';
+import { createIcon } from './icons.js';
 import {
   validateBatch,
   validateFileMeta,
@@ -928,16 +929,24 @@ function clearAll() {
   inputEl.focus();
 }
 
-// Theme system (Match device default; remembers last Light & last Dark separately)
+// Theme system (Match device default: ivory / charcoal; unknown saved values fall back to Match device)
 const THEME_STORAGE_KEY = 'cin-checker-theme-state';
-const LIGHT_THEMES = new Set(['white', 'cream', 'mint', 'mist']);
-const DARK_THEMES = new Set(['midnight', 'dim', 'brown']);
+const LIGHT_THEMES = new Set(['ivory', 'paper']);
+const DARK_THEMES = new Set(['charcoal', 'espresso']);
+const THEME_META_COLORS = {
+  ivory: '#FAF9F5',
+  paper: '#FFFFFF',
+  charcoal: '#262624',
+  espresso: '#1F1B18'
+};
 const deviceDarkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const themeBtnIcon = document.getElementById('theme-btn-icon');
+const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
 const themeState = {
   mode: 'device',
-  lastLight: 'white',
-  lastDark: 'midnight'
+  lastLight: 'ivory',
+  lastDark: 'charcoal'
 };
 
 try {
@@ -945,10 +954,16 @@ try {
   if (savedRaw) {
     const parsed = JSON.parse(savedRaw);
     if (parsed && typeof parsed === 'object') {
-      if (LIGHT_THEMES.has(parsed.lastLight)) themeState.lastLight = parsed.lastLight;
-      if (DARK_THEMES.has(parsed.lastDark)) themeState.lastDark = parsed.lastDark;
-      if (parsed.mode === 'device' || parsed.mode === 'light' || parsed.mode === 'dark') {
-        themeState.mode = parsed.mode;
+      const validLight = LIGHT_THEMES.has(parsed.lastLight);
+      const validDark = DARK_THEMES.has(parsed.lastDark);
+      if (validLight) themeState.lastLight = parsed.lastLight;
+      if (validDark) themeState.lastDark = parsed.lastDark;
+      if (parsed.mode === 'light' && validLight) {
+        themeState.mode = 'light';
+      } else if (parsed.mode === 'dark' && validDark) {
+        themeState.mode = 'dark';
+      } else {
+        themeState.mode = 'device';
       }
     }
   }
@@ -959,9 +974,9 @@ function saveThemeState() {
 }
 
 function getActiveTheme() {
-  if (themeState.mode === 'light') return themeState.lastLight;
-  if (themeState.mode === 'dark') return themeState.lastDark;
-  return deviceDarkMq && deviceDarkMq.matches ? 'midnight' : 'white';
+  if (themeState.mode === 'light' && LIGHT_THEMES.has(themeState.lastLight)) return themeState.lastLight;
+  if (themeState.mode === 'dark' && DARK_THEMES.has(themeState.lastDark)) return themeState.lastDark;
+  return deviceDarkMq && deviceDarkMq.matches ? 'charcoal' : 'ivory';
 }
 
 function showPolarityTab(polarity) {
@@ -974,13 +989,51 @@ function showPolarityTab(polarity) {
 
 function applyThemeState() {
   const active = getActiveTheme();
+  const isDark = DARK_THEMES.has(active);
   document.documentElement.dataset.theme = active;
+  if (themeColorMeta && THEME_META_COLORS[active]) {
+    themeColorMeta.setAttribute('content', THEME_META_COLORS[active]);
+  }
+  if (themeBtnIcon) {
+    themeBtnIcon.replaceChildren(createIcon(isDark ? 'moon' : 'sun', { size: 18 }));
+  }
   themeDeviceBtn.setAttribute('aria-pressed', String(themeState.mode === 'device'));
   for (const btn of themeOptionBtns) {
     btn.setAttribute('aria-pressed', String(btn.dataset.themeOption === active));
   }
-  showPolarityTab(DARK_THEMES.has(active) ? 'dark' : 'light');
+  showPolarityTab(isDark ? 'dark' : 'light');
 }
+
+function mountStaticIcons() {
+  const prependIcon = (node, name, size = 18) => {
+    if (!node) return;
+    node.prepend(createIcon(name, { size, className: 'icon-svg btn-icon' }));
+  };
+  const noticeSlot = document.getElementById('notice-icon');
+  if (noticeSlot) noticeSlot.replaceChildren(createIcon('info', { size: 18, className: 'icon-svg notice-icon' }));
+  const dropSlot = document.getElementById('drop-overlay-icon');
+  if (dropSlot) dropSlot.replaceChildren(createIcon('importPdf', { size: 18 }));
+  const searchSlot = document.getElementById('search-icon');
+  if (searchSlot) searchSlot.replaceChildren(createIcon('search', { size: 18, className: 'icon-svg search-icon' }));
+  const topSlot = document.getElementById('back-to-top-icon');
+  if (topSlot) topSlot.replaceChildren(createIcon('chevron', { size: 18 }));
+  document.querySelectorAll('.theme-tick-slot').forEach((slot) => {
+    slot.replaceChildren(createIcon('check', { size: 16, className: 'icon-svg theme-tick' }));
+  });
+
+  prependIcon(pasteBtn, 'copy');
+  prependIcon(uploadBtn, 'upload');
+  prependIcon(checkBtn, 'check');
+  prependIcon(clearBtn, 'clear');
+  chipBtns.forEach((btn) => prependIcon(btn, 'sample', 16));
+  prependIcon(copyValidBtn, 'copy', 16);
+  prependIcon(copyInvalidBtn, 'copy', 16);
+  prependIcon(exportCsvBtn, 'download', 16);
+  prependIcon(exportPdfBtn, 'download', 16);
+  prependIcon(shareLinkBtn, 'share', 16);
+}
+
+mountStaticIcons();
 
 function setThemeMenuOpen(open) {
   animatePopover(themePanel, open);

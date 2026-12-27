@@ -1,5 +1,6 @@
 import { getSegments } from './parser.js';
 import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
+import { createIcon } from './icons.js';
 import {
   computeSummaryCounts,
   canApplySuggestion,
@@ -8,12 +9,10 @@ import {
   formatResultJson
 } from './ui-helpers.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 const STATUS_META = {
-  valid: { label: 'Valid format', cls: 'badge-valid', path: 'M20 6 9 17l-5-5' },
-  warning: { label: 'Warning', cls: 'badge-warning', path: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z' },
-  invalid: { label: 'Invalid', cls: 'badge-invalid', path: 'M18 6 6 18M6 6l12 12' }
+  valid: { label: 'Valid format', cls: 'badge-valid', icon: 'valid' },
+  warning: { label: 'Warning', cls: 'badge-warning', icon: 'warning' },
+  invalid: { label: 'Invalid', cls: 'badge-invalid', icon: 'error' }
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -34,26 +33,10 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function makeStatusIcon(pathData) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'badge-icon');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.4');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', pathData);
-  svg.appendChild(path);
-  return svg;
-}
-
 function makeBadge(status) {
   const meta = STATUS_META[status] || STATUS_META.invalid;
   return el('span', { className: `badge ${meta.cls}` }, [
-    makeStatusIcon(meta.path),
+    createIcon(meta.icon, { size: 14, className: 'badge-icon' }),
     meta.label
   ]);
 }
@@ -130,9 +113,11 @@ function makeJsonCodeBlock(result, onCopyJson) {
         onClick: (e) => {
           e.stopPropagation();
           if (onCopyJson) onCopyJson(jsonText, e.currentTarget);
-        },
-        text: 'Copy'
-      }),
+        }
+      }, [
+        createIcon('copy', { size: 14, className: 'btn-icon' }),
+        'Copy'
+      ]),
       el('pre', { className: 'code-block' }, [el('code', { text: jsonText })])
     ])
   ]);
@@ -292,55 +277,58 @@ export function renderResults(container, {
   if (viewMode === 'table') {
     const tbody = el('tbody');
     slice.forEach((r, i) => {
-      const parity = i % 2 === 0 ? 'odd' : 'even';
+      const rowCls = i % 2 === 0 ? 'row-a' : 'row-b';
       const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
       const isExpanded = expandedKeys.has(key);
       const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
 
       const expandBtn = el('button', {
         type: 'button',
-        className: 'expand-btn',
+        className: `expand-btn ${isExpanded ? 'is-open' : ''}`.trim(),
         'data-expand-key': key,
         'aria-expanded': isExpanded ? 'true' : 'false',
         onClick: (e) => {
           e.stopPropagation();
           onToggleExpand(key);
-        },
-        text: isExpanded ? 'Hide' : 'Details'
-      });
+        }
+      }, [
+        isExpanded ? 'Hide' : 'Details',
+        createIcon('chevron', { size: 14, className: 'expand-chevron' })
+      ]);
 
       const idCellContent = [
-        el('span', { className: 'id-cell', text: r.value }),
-        r.duplicateOf
-          ? el('button', {
-              type: 'button',
-              className: 'dup-tag dup-link',
-              style: 'margin-inline-start:6px',
-              'aria-label': `Duplicate of line ${r.duplicateOf} — jump to first row`,
-              onClick: (e) => {
-                e.stopPropagation();
-                onJumpToDuplicate(r);
-              },
-              text: `dup L${r.duplicateOf}`
-            })
-          : null
+        el('div', { className: 'id-main-line' }, [
+          el('span', { className: 'id-cell', text: r.value }),
+          r.duplicateOf
+            ? el('button', {
+                type: 'button',
+                className: 'dup-tag dup-link',
+                style: 'margin-inline-start:6px',
+                'aria-label': `Duplicate of line ${r.duplicateOf} — jump to first row`,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  onJumpToDuplicate(r);
+                },
+                text: `dup L${r.duplicateOf}`
+              })
+            : null
+        ]),
+        el('span', { className: 'kind-sub muted', text: r.kind })
       ];
 
       const tr = el('tr', {
-        className: `data-row ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
+        className: `data-row ${rowCls} ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
         'data-row-key': key,
-        'data-parity': parity,
         'data-status': r.status,
         onClick: () => onToggleExpand(key)
       }, [
         el('td', { className: 'col-line mono muted', text: String(r.line) }),
         el('td', { className: 'col-id' }, idCellContent),
-        el('td', { className: 'col-kind', 'data-label': 'Kind', text: r.kind }),
         el('td', { className: 'col-status' }, [makeBadge(r.status)]),
-        el('td', { className: 'col-listing', 'data-label': 'Listing', text: getDisplayField(r, 'listing', true) }),
-        el('td', { className: 'col-state', 'data-label': 'State', text: getDisplayField(r, 'state', true) }),
+        el('td', { className: 'col-listing', 'data-label': 'Listing', text: getDisplayField(r, 'listing') }),
+        el('td', { className: 'col-state', 'data-label': 'State', text: getDisplayField(r, 'state') }),
         el('td', { className: 'col-type', 'data-label': 'Type', text: r.type || '—' }),
-        el('td', { className: 'col-year mono', 'data-label': 'Year', text: getDisplayField(r, 'year', true) }),
+        el('td', { className: 'col-year', 'data-label': 'Year', text: getDisplayField(r, 'year') }),
         el('td', { className: 'col-expand' }, [expandBtn])
       ]);
       tbody.appendChild(tr);
@@ -348,12 +336,11 @@ export function renderResults(container, {
       if (hasFirstError) {
         tbody.appendChild(
           el('tr', {
-            className: `error-preview-row ${isExpanded ? 'is-expanded' : ''}`.trim(),
-            'data-parity': parity,
+            className: `error-preview-row ${rowCls} ${isExpanded ? 'is-expanded' : ''}`.trim(),
             'data-status': r.status,
             onClick: () => onToggleExpand(key)
           }, [
-            el('td', { colspan: '9' }, [
+            el('td', { colspan: '8' }, [
               el('p', { className: 'error-preview-text', text: r.errors[0] })
             ])
           ])
@@ -363,11 +350,10 @@ export function renderResults(container, {
       if (isExpanded) {
         tbody.appendChild(
           el('tr', {
-            className: 'detail-row',
-            'data-parity': parity,
+            className: `detail-row ${rowCls} is-expanded`,
             'data-status': r.status
           }, [
-            el('td', { colspan: '9' }, [
+            el('td', { colspan: '8' }, [
               el('div', { className: 'detail-drawer-pin' }, [
                 makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson })
               ])
@@ -399,7 +385,6 @@ export function renderResults(container, {
           el('tr', {}, [
             makeSortTh('Line', 'line'),
             makeSortTh('Identifier', 'value'),
-            el('th', { text: 'Kind' }),
             makeSortTh('Status', 'status'),
             el('th', { text: 'Listing' }),
             makeSortTh('State / ROC', 'state'),
@@ -419,7 +404,7 @@ export function renderResults(container, {
   // Cards view
   const cardsWrap = el('div', { className: 'cards-list' });
   slice.forEach((r, i) => {
-    const parity = i % 2 === 0 ? 'odd' : 'even';
+    const rowCls = i % 2 === 0 ? 'row-a' : 'row-b';
     const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
     const isExpanded = expandedKeys.has(key);
     const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
@@ -438,9 +423,8 @@ export function renderResults(container, {
     }
 
     const card = el('article', {
-      className: `result-card ${isExpanded ? 'is-expanded' : ''}`.trim(),
+      className: `result-card ${rowCls} ${isExpanded ? 'is-expanded' : ''}`.trim(),
       'data-row-key': key,
-      'data-parity': parity,
       'data-status': r.status
     }, [
       el('div', { className: 'card-top' }, [
@@ -465,12 +449,14 @@ export function renderResults(container, {
     card.appendChild(
       el('button', {
         type: 'button',
-        className: 'btn btn-secondary btn-sm card-toggle-btn',
+        className: `btn btn-secondary btn-sm card-toggle-btn ${isExpanded ? 'is-open' : ''}`.trim(),
         'data-expand-key': key,
         'aria-expanded': isExpanded ? 'true' : 'false',
-        onClick: () => onToggleExpand(key),
-        text: isExpanded ? 'Hide details' : 'Show details & breakdown'
-      })
+        onClick: () => onToggleExpand(key)
+      }, [
+        isExpanded ? 'Hide details' : 'Show details & breakdown',
+        createIcon('chevron', { size: 14, className: 'expand-chevron' })
+      ])
     );
 
     if (isExpanded) {

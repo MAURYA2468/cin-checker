@@ -187,13 +187,13 @@ function measureAndFormatRow(r) {
 }
 
 function drawTableHeader(ops, y) {
-  ops.push(lineOp(MARGIN_L, y, MARGIN_L + USABLE_W, y, 0.75, '0.42 0.45 0.48 RG'));
+  ops.push(lineOp(MARGIN_L, y, MARGIN_L + USABLE_W, y, 0.9, '0.659 0.294 0.169 RG'));
   const textY = y - 11;
   for (const col of COLS) {
-    ops.push(textOp('F2', 7.2, col.x + 2, textY, col.label.toUpperCase(), '0.42 0.45 0.48 rg'));
+    ops.push(textOp('F2', 7.2, col.x + 2, textY, col.label.toUpperCase(), '0.369 0.357 0.325 rg'));
   }
   const bottomY = y - 16;
-  ops.push(lineOp(MARGIN_L, bottomY, MARGIN_L + USABLE_W, bottomY, 0.75, '0.42 0.45 0.48 RG'));
+  ops.push(lineOp(MARGIN_L, bottomY, MARGIN_L + USABLE_W, bottomY, 0.75, '0.659 0.294 0.169 RG'));
   return bottomY;
 }
 
@@ -285,7 +285,7 @@ function drawRow(ops, row, topY) {
   }
 
   const bottomY = topY - row.height;
-  ops.push(lineOp(MARGIN_L, bottomY, MARGIN_L + USABLE_W, bottomY, 0.5, '0.80 0.82 0.85 RG'));
+  ops.push(lineOp(MARGIN_L, bottomY, MARGIN_L + USABLE_W, bottomY, 0.5, '0.867 0.851 0.800 RG'));
   return bottomY;
 }
 
