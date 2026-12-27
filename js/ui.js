@@ -1,5 +1,6 @@
 import { getSegments } from './parser.js';
 import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
+import { computeSummaryCounts } from './ui-helpers.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -98,6 +99,7 @@ function makeDetailBlock(result) {
   const metaLine = el('div', { className: 'detail-meta' }, [
     el('span', {}, [el('strong', { text: 'Kind: ' }), result.kind]),
     el('span', {}, [el('strong', { text: 'Listing: ' }), getDisplayField(result, 'listing')]),
+    el('span', { className: 'drawer-type-row' }, [el('strong', { text: 'Type: ' }), result.type || '—']),
     el('span', {}, [el('strong', { text: 'Line: ' }), String(result.line)])
   ]);
   children.push(metaLine);
@@ -126,23 +128,20 @@ function makeDetailBlock(result) {
   return el('div', { className: 'detail-block' }, children);
 }
 
-export function renderSummary(container, wrap, allResults, onSelectFilter) {
+export function renderSummary(container, wrap, barEl, allResults, activeFilter, onSelectFilter) {
   if (!allResults.length) {
     wrap.hidden = true;
     container.replaceChildren();
+    barEl.replaceChildren();
     return;
   }
 
-  const total = allResults.length;
-  const valid = allResults.filter((r) => r.status === 'valid').length;
-  const warning = allResults.filter((r) => r.status === 'warning').length;
-  const invalid = allResults.filter((r) => r.status === 'invalid').length;
-
+  const { total, valid, warning, invalid } = computeSummaryCounts(allResults);
   const cards = [
-    { key: 'all', label: 'Total checked', value: total, note: 'Show all rows', cls: '' },
-    { key: 'valid', label: 'Valid', value: valid, note: valid === total ? 'All lines passed' : 'Well formed', cls: 'is-valid' },
-    { key: 'warning', label: 'Warnings', value: warning, note: warning ? 'Review flagged' : 'None found', cls: 'is-warning' },
-    { key: 'invalid', label: 'Invalid', value: invalid, note: invalid ? 'Inspect errors' : 'None found', cls: 'is-invalid' }
+    { key: 'all', label: 'Total', value: total, cls: '' },
+    { key: 'valid', label: 'Valid', value: valid, cls: 'is-valid' },
+    { key: 'warning', label: 'Warning', value: warning, cls: 'is-warning' },
+    { key: 'invalid', label: 'Invalid', value: invalid, cls: 'is-invalid' }
   ];
 
   wrap.hidden = false;
@@ -150,18 +149,26 @@ export function renderSummary(container, wrap, allResults, onSelectFilter) {
     ...cards.map((c) =>
       el('button', {
         type: 'button',
-        className: `stat-card ${c.cls}`.trim(),
+        className: `stat-card ${c.cls} ${activeFilter === c.key ? 'is-selected' : ''}`.trim(),
+        'aria-pressed': String(activeFilter === c.key),
         onClick: () => onSelectFilter(c.key)
       }, [
         el('span', { className: 'stat-label', text: c.label }),
-        el('span', { className: 'stat-value', text: c.value.toLocaleString('en-IN') }),
-        el('span', { className: 'stat-note', text: c.note })
+        el('span', { className: 'stat-value', text: c.value.toLocaleString('en-IN') })
       ])
     )
   );
+
+  const pct = (n) => `${((n / total) * 100).toFixed(2)}%`;
+  const barSegs = [];
+  if (valid > 0) barSegs.push(el('span', { className: 'prop-seg prop-valid', style: `width:${pct(valid)}` }));
+  if (warning > 0) barSegs.push(el('span', { className: 'prop-seg prop-warning', style: `width:${pct(warning)}` }));
+  if (invalid > 0) barSegs.push(el('span', { className: 'prop-seg prop-invalid', style: `width:${pct(invalid)}` }));
+  barEl.setAttribute('aria-label', `${valid} valid, ${warning} warning, ${invalid} invalid out of ${total}`);
+  barEl.replaceChildren(...barSegs);
 }
 
-export function renderResults(container, { allResults, filtered, visibleCount, expandedKeys, onToggleExpand }) {
+export function renderResults(container, { allResults, filtered, visibleCount, expandedKeys, viewMode, onToggleExpand, onResetFilters }) {
   if (!allResults.length) {
     container.hidden = true;
     container.replaceChildren();
@@ -174,7 +181,13 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
     container.replaceChildren(
       el('div', { className: 'empty-state' }, [
         el('h3', { text: 'No matching rows' }),
-        el('p', { text: 'Try switching the status filter or clearing your search box.' })
+        el('p', { text: 'No entries match your active filter or search.' }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm',
+          onClick: onResetFilters,
+          text: 'Reset filters'
+        })
       ])
     );
     return;
@@ -183,77 +196,89 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
   const slice = filtered.slice(0, visibleCount);
   const indexMap = new Map(allResults.map((item, idx) => [item, idx]));
 
-  // 6-column table: Identifier, Status, Listing, State, Year, Type
-  const tbody = el('tbody');
-  slice.forEach((r) => {
-    const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
-    const isExpanded = expandedKeys.has(key);
-    const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
+  if (viewMode === 'table') {
+    const tbody = el('tbody');
+    slice.forEach((r) => {
+      const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
+      const isExpanded = expandedKeys.has(key);
+      const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
 
-    const toggleBtn = el('button', {
-      type: 'button',
-      className: 'row-toggle',
-      'data-expand-key': key,
-      'aria-expanded': isExpanded ? 'true' : 'false',
-      onClick: (e) => {
-        e.stopPropagation();
-        onToggleExpand(key);
-      }
-    }, [
-      el('span', { className: 'id-cell', text: r.value }),
-      r.duplicateOf ? el('span', { className: 'dup-tag', text: `dup L${r.duplicateOf}` }) : null,
-      el('span', { className: 'row-hint', text: isExpanded ? 'Hide details' : 'Details' })
-    ]);
+      const expandBtn = el('button', {
+        type: 'button',
+        className: 'expand-btn',
+        'data-expand-key': key,
+        'aria-expanded': isExpanded ? 'true' : 'false',
+        onClick: (e) => {
+          e.stopPropagation();
+          onToggleExpand(key);
+        },
+        text: isExpanded ? 'Hide' : 'Details'
+      });
 
-    const tr = el('tr', {
-      className: `data-row ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
-      onClick: () => onToggleExpand(key)
-    }, [
-      el('td', { className: 'col-id' }, [toggleBtn]),
-      el('td', { className: 'col-status' }, [makeBadge(r.status)]),
-      el('td', { className: 'col-listing', text: getDisplayField(r, 'listing', true) }),
-      el('td', { className: 'col-state', text: getDisplayField(r, 'state', true) }),
-      el('td', { className: 'col-year mono', text: getDisplayField(r, 'year', true) }),
-      el('td', { className: 'col-type', text: r.type || '—' })
-    ]);
-    tbody.appendChild(tr);
+      const idCellContent = [
+        el('span', { className: 'id-cell', text: r.value }),
+        r.duplicateOf ? el('span', { className: 'dup-tag', style: 'margin-inline-start:6px', text: `dup L${r.duplicateOf}` }) : null
+      ];
 
-    if (hasFirstError) {
-      tbody.appendChild(
-        el('tr', { className: `error-preview-row ${isExpanded ? 'is-expanded' : ''}`.trim(), onClick: () => onToggleExpand(key) }, [
-          el('td', { colspan: '6' }, [
-            el('p', { className: 'error-preview-text', text: r.errors[0] })
+      const tr = el('tr', {
+        className: `data-row ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
+        onClick: () => onToggleExpand(key)
+      }, [
+        el('td', { className: 'col-line mono muted', text: String(r.line) }),
+        el('td', { className: 'col-id' }, idCellContent),
+        el('td', { className: 'col-kind', text: r.kind }),
+        el('td', { className: 'col-status' }, [makeBadge(r.status)]),
+        el('td', { className: 'col-listing', text: getDisplayField(r, 'listing', true) }),
+        el('td', { className: 'col-state', text: getDisplayField(r, 'state', true) }),
+        el('td', { className: 'col-type', text: r.type || '—' }),
+        el('td', { className: 'col-year mono', text: getDisplayField(r, 'year', true) }),
+        el('td', { className: 'col-expand' }, [expandBtn])
+      ]);
+      tbody.appendChild(tr);
+
+      if (hasFirstError) {
+        tbody.appendChild(
+          el('tr', { className: `error-preview-row ${isExpanded ? 'is-expanded' : ''}`.trim(), onClick: () => onToggleExpand(key) }, [
+            el('td', { colspan: '9' }, [
+              el('p', { className: 'error-preview-text', text: r.errors[0] })
+            ])
           ])
-        ])
-      );
-    }
+        );
+      }
 
-    if (isExpanded) {
-      tbody.appendChild(
-        el('tr', { className: 'detail-row' }, [
-          el('td', { colspan: '6' }, [makeDetailBlock(r)])
-        ])
-      );
-    }
-  });
+      if (isExpanded) {
+        tbody.appendChild(
+          el('tr', { className: 'detail-row' }, [
+            el('td', { colspan: '9' }, [makeDetailBlock(r)])
+          ])
+        );
+      }
+    });
 
-  const tableWrap = el('div', { className: 'table-wrap' }, [
-    el('table', { className: 'results-table' }, [
-      el('thead', {}, [
-        el('tr', {}, [
-          el('th', { text: 'Identifier' }),
-          el('th', { text: 'Status' }),
-          el('th', { text: 'Listing' }),
-          el('th', { text: 'State' }),
-          el('th', { text: 'Year' }),
-          el('th', { text: 'Type' })
-        ])
-      ]),
-      tbody
-    ])
-  ]);
+    const tableWrap = el('div', { className: 'table-wrap' }, [
+      el('table', { className: 'results-table' }, [
+        el('thead', {}, [
+          el('tr', {}, [
+            el('th', { text: 'Line' }),
+            el('th', { text: 'Identifier' }),
+            el('th', { text: 'Kind' }),
+            el('th', { text: 'Status' }),
+            el('th', { text: 'Listing' }),
+            el('th', { text: 'State / ROC' }),
+            el('th', { className: 'col-type', text: 'Type' }),
+            el('th', { text: 'Year' }),
+            el('th', { text: 'Details' })
+          ])
+        ]),
+        tbody
+      ])
+    ]);
 
-  // Cards (mobile & narrow right panel)
+    container.replaceChildren(tableWrap);
+    return;
+  }
+
+  // Cards view
   const cardsWrap = el('div', { className: 'cards-list' });
   slice.forEach((r) => {
     const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
@@ -270,7 +295,7 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
       ]),
       el('div', { className: 'card-meta' }, [
         el('div', {}, [el('span', { className: 'meta-label', text: 'Listing' }), getDisplayField(r, 'listing')]),
-        el('div', {}, [el('span', { className: 'meta-label', text: 'State' }), getDisplayField(r, 'state')]),
+        el('div', {}, [el('span', { className: 'meta-label', text: 'State / ROC' }), getDisplayField(r, 'state')]),
         el('div', {}, [el('span', { className: 'meta-label', text: 'Year' }), getDisplayField(r, 'year')]),
         el('div', {}, [el('span', { className: 'meta-label', text: 'Type' }), r.type || '—'])
       ])
@@ -298,7 +323,7 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
     cardsWrap.appendChild(card);
   });
 
-  container.replaceChildren(tableWrap, cardsWrap);
+  container.replaceChildren(cardsWrap);
 }
 
 export function renderReferenceTables(container) {

@@ -21,20 +21,22 @@ A client-side web tool that validates and decodes lists of Indian **Corporate Id
 ```text
 ├── index.html          # Main page shell and theme menu
 ├── favicon.svg         # App icon
-├── css/styles.css      # Theme tokens, two-panel layout, container queries
+├── css/styles.css      # Theme tokens, stacked 1200px layout, table/cards views
 ├── js/
 │   ├── rules.js        # Unverified state/ROC and company type code tables
 │   ├── parser.js       # Pure parsing, validation, and segment breakdown
 │   ├── upload.js       # Pure file validation, decoding, and CSV/TSV extraction
 │   ├── pdf-export.js   # Zero-dependency A4 PDF 1.4 generator with embedded payload
 │   ├── pdf-import.js   # Tool PDF round-trip loader & uncompressed PDF text scan
-│   ├── ui.js           # Safe DOM rendering, 6-column table, cards, guide tables
+│   ├── ui-helpers.js   # Pure auto-check, preset chips, counter, and view helpers
+│   ├── ui.js           # Safe DOM rendering, 8-column table, cards, guide tables
 │   ├── export.js       # Formula-safe CSV, copy invalid, URL hash sharing
-│   └── main.js         # State wiring, upload queue, theme controller, events
+│   └── main.js         # State wiring, auto-check, upload queue, theme controller
 ├── tests/
 │   ├── parser.test.js
 │   ├── upload.test.js
-│   └── pdf.test.js
+│   ├── pdf.test.js
+│   └── ui-helpers.test.js
 ├── ai-chats/
 │   ├── NOTE.md
 │   └── antigravity/

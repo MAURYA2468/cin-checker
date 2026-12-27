@@ -10,43 +10,46 @@ import {
   extractColumnEntries,
   mergeWithEntryLimit
 } from './upload.js';
+import {
+  AUTO_CHECK_DELAY_TYPING,
+  AUTO_CHECK_DELAY_INSTANT,
+  shouldAutoCheck,
+  formatCounterText,
+  getPresetById,
+  getEffectiveViewMode,
+  getStaleResultsState
+} from './ui-helpers.js';
 
 const PAGE_SIZE = 200;
 
-const SAMPLE_DATA = [
-  'L17110MH1973PLC019786',
-  '  u72200ka2015ptc123456  ',
-  '1. L28920MH1945PLC004520,',
-  'AAA-1234',
-  'AAA1234',
-  'U72200KA2015OPC123456',
-  'L72200KA2015OPC123456',
-  'L72200KA2015PTC123456',
-  'U72200KA2O15PTC123456',
-  'X1711AMH1973PLC019786',
-  'L17110MH1973PLC01978',
-  'U72200ZZ2015PTC123456',
-  'U72200DC2026PTC123456',
-  'AAA-1234'
-].join('\n');
-
 const state = {
   allResults: [],
+  lastCheckedText: '',
   filter: 'all',
   search: '',
   visibleCount: PAGE_SIZE,
   expandedKeys: new Set(),
-  guideOpen: false
+  guideOpen: false,
+  viewMode: 'auto' // 'auto' | 'table' | 'cards'
 };
 
+const composerCard = document.getElementById('composer-card');
+const dropOverlay = document.getElementById('drop-overlay');
 const inputEl = document.getElementById('input-text');
+const liveCounter = document.getElementById('live-counter');
+const pasteBtn = document.getElementById('paste-btn');
+const sampleChipsWrap = document.getElementById('sample-chips');
+const chipBtns = Array.from(document.querySelectorAll('.chip-btn[data-preset]'));
 const checkBtn = document.getElementById('check-btn');
-const sampleBtn = document.getElementById('sample-btn');
 const clearBtn = document.getElementById('clear-btn');
+const autoCheckNote = document.getElementById('auto-check-note');
 const statusToast = document.getElementById('status-toast');
 const summaryWrap = document.getElementById('summary-wrap');
 const summaryGrid = document.getElementById('summary-grid');
+const proportionBar = document.getElementById('proportion-bar');
 const toolbar = document.getElementById('toolbar');
+const viewTableBtn = document.getElementById('view-table-btn');
+const viewCardsBtn = document.getElementById('view-cards-btn');
 const resultsMetaRow = document.getElementById('results-meta-row');
 const resultsMeta = document.getElementById('results-meta');
 const guideToggleBtn = document.getElementById('guide-toggle-btn');
@@ -69,6 +72,7 @@ const panelDark = document.getElementById('panel-dark');
 const themeOptionBtns = Array.from(document.querySelectorAll('.theme-option[data-theme-option]'));
 const uploadBtn = document.getElementById('upload-btn');
 const fileInput = document.getElementById('file-input');
+const uploadPanel = document.getElementById('upload-panel');
 const uploadConflictBar = document.getElementById('upload-conflict-bar');
 const uploadConflictText = document.getElementById('upload-conflict-text');
 const uploadReplaceBtn = document.getElementById('upload-replace-btn');
@@ -87,24 +91,75 @@ function showToast(msg) {
   }
 }
 
+let autoCheckTimer = null;
+let isComposing = false;
+
+function cancelAutoCheck() {
+  clearTimeout(autoCheckTimer);
+  autoCheckTimer = null;
+}
+
+function syncActionButtons(filteredCount = getFilteredResults().length) {
+  const hasResults = state.allResults.length > 0;
+  const stale = getStaleResultsState(inputEl.value, state.lastCheckedText, hasResults);
+  if (pendingUpload || !stale.note) {
+    autoCheckNote.hidden = true;
+    autoCheckNote.textContent = '';
+  } else {
+    autoCheckNote.hidden = false;
+    autoCheckNote.textContent = stale.note;
+  }
+  const disableExports = !hasResults || stale.isStale || filteredCount === 0;
+  copyInvalidBtn.disabled = !hasResults || stale.isStale || !state.allResults.some((r) => r.status === 'invalid');
+  exportCsvBtn.disabled = disableExports;
+  exportPdfBtn.disabled = disableExports;
+  shareLinkBtn.disabled = !hasResults || stale.isStale;
+}
+
+function updateComposerMeta() {
+  const text = inputEl.value;
+  liveCounter.textContent = formatCounterText(text);
+  sampleChipsWrap.hidden = text.trim().length > 0;
+  syncActionButtons();
+}
+
+function syncUploadPanelVisibility() {
+  const hasConflict = !uploadConflictBar.hidden;
+  const hasStatuses = !uploadStatusList.hidden && uploadStatuses.length > 0;
+  uploadPanel.hidden = !hasConflict && !hasStatuses;
+}
+
 function getFilteredResults() {
   return filterResults(state.allResults, state.filter, state.search);
 }
 
+function resetFilters() {
+  state.filter = 'all';
+  state.search = '';
+  searchInput.value = '';
+  state.visibleCount = PAGE_SIZE;
+  updateUI();
+}
+
 function updateUI() {
   const hasResults = state.allResults.length > 0;
+  const effectiveView = getEffectiveViewMode(state.viewMode, window.innerWidth);
 
+  composerCard.classList.toggle('is-compact', hasResults);
   toolbar.hidden = !hasResults;
   resultsMetaRow.hidden = !hasResults;
   guideSection.hidden = hasResults ? !state.guideOpen : false;
   guideToggleBtn.setAttribute('aria-expanded', String(state.guideOpen));
   guideToggleBtn.textContent = state.guideOpen ? 'Hide guide' : 'How to read a CIN';
 
+  viewTableBtn.setAttribute('aria-pressed', String(effectiveView === 'table'));
+  viewCardsBtn.setAttribute('aria-pressed', String(effectiveView === 'cards'));
+
   for (const pill of filterPills) {
     pill.classList.toggle('is-active', pill.dataset.filter === state.filter);
   }
 
-  renderSummary(summaryGrid, summaryWrap, state.allResults, (filter) => {
+  renderSummary(summaryGrid, summaryWrap, proportionBar, state.allResults, state.filter, (filter) => {
     state.filter = filter;
     state.visibleCount = PAGE_SIZE;
     updateUI();
@@ -118,9 +173,7 @@ function updateUI() {
     resultsMeta.textContent = totalMatches
       ? `Showing ${shown.toLocaleString('en-IN')} of ${totalMatches.toLocaleString('en-IN')} matching rows.`
       : '0 matching rows.';
-    copyInvalidBtn.disabled = !state.allResults.some((r) => r.status === 'invalid');
-    exportCsvBtn.disabled = totalMatches === 0;
-    exportPdfBtn.disabled = totalMatches === 0;
+    syncActionButtons(totalMatches);
   }
 
   renderResults(resultsContainer, {
@@ -128,15 +181,15 @@ function updateUI() {
     filtered,
     visibleCount: state.visibleCount,
     expandedKeys: state.expandedKeys,
+    viewMode: effectiveView,
     onToggleExpand: (key) => {
       if (state.expandedKeys.has(key)) state.expandedKeys.delete(key);
       else state.expandedKeys.add(key);
       updateUI();
-      const buttons = Array.from(resultsContainer.querySelectorAll('[data-expand-key]'))
-        .filter((btn) => btn.dataset.expandKey === key);
-      const visibleBtn = buttons.find((btn) => btn.getClientRects().length > 0);
-      if (visibleBtn) visibleBtn.focus();
-    }
+      const btn = resultsContainer.querySelector(`[data-expand-key="${CSS.escape(key)}"]`);
+      if (btn) btn.focus();
+    },
+    onResetFilters: resetFilters
   });
 
   const remaining = filtered.length - state.visibleCount;
@@ -147,11 +200,28 @@ function updateUI() {
   } else {
     showMoreWrap.hidden = true;
   }
+
+  updateComposerMeta();
 }
 
-function runCheck({ scroll = false } = {}) {
+function runCheck({ scroll = false, quiet = false } = {}) {
+  cancelAutoCheck();
   const text = inputEl.value;
-  state.allResults = parseList(text);
+  const nextResults = parseList(text);
+
+  if (quiet) {
+    state.allResults = nextResults;
+    state.lastCheckedText = text;
+    const validKeys = new Set(nextResults.map((r, idx) => `${idx}:${r.line}:${r.value}`));
+    for (const key of Array.from(state.expandedKeys)) {
+      if (!validKeys.has(key)) state.expandedKeys.delete(key);
+    }
+    updateUI();
+    return;
+  }
+
+  state.allResults = nextResults;
+  state.lastCheckedText = text;
   state.visibleCount = PAGE_SIZE;
   state.expandedKeys.clear();
   state.filter = 'all';
@@ -172,9 +242,29 @@ function runCheck({ scroll = false } = {}) {
   }
 }
 
-function loadSample() {
-  inputEl.value = SAMPLE_DATA;
-  runCheck();
+function scheduleAutoCheck(delay) {
+  cancelAutoCheck();
+  updateComposerMeta();
+  const text = inputEl.value;
+
+  if (!text.trim()) {
+    state.allResults = [];
+    state.lastCheckedText = '';
+    state.expandedKeys.clear();
+    updateUI();
+    return;
+  }
+
+  if (!shouldAutoCheck(text, Boolean(pendingUpload), isComposing)) {
+    return;
+  }
+
+  autoCheckTimer = setTimeout(() => {
+    autoCheckTimer = null;
+    if (shouldAutoCheck(inputEl.value, Boolean(pendingUpload), isComposing)) {
+      runCheck({ quiet: true });
+    }
+  }, delay);
 }
 
 let uploadGeneration = 0;
@@ -185,6 +275,7 @@ function renderUploadStatuses() {
   if (!uploadStatuses.length) {
     uploadStatusList.hidden = true;
     uploadStatusList.replaceChildren();
+    syncUploadPanelVisibility();
     return;
   }
   uploadStatusList.hidden = false;
@@ -229,6 +320,7 @@ function renderUploadStatuses() {
       return li;
     })
   );
+  syncUploadPanelVisibility();
 }
 
 function updatePendingStatuses(stateLabel, toneOverride) {
@@ -252,6 +344,8 @@ function hideConflictBar({ markCancelled = false } = {}) {
   pendingUpload = null;
   uploadConflictBar.hidden = true;
   uploadConflictText.textContent = '';
+  syncUploadPanelVisibility();
+  updateComposerMeta();
 }
 
 function refreshConflictText() {
@@ -274,6 +368,9 @@ function applyEntries(entries, mode, label, statusRefs = []) {
     renderUploadStatuses();
     return false;
   }
+  inputEl.value = merged.nextText;
+  hideConflictBar();
+  runCheck();
   for (const ref of statusRefs) {
     if (ref.pdfMeta) {
       const stage = mode === 'append' ? 'appended' : 'replaced';
@@ -283,9 +380,6 @@ function applyEntries(entries, mode, label, statusRefs = []) {
     }
   }
   renderUploadStatuses();
-  inputEl.value = merged.nextText;
-  hideConflictBar();
-  runCheck();
   return true;
 }
 
@@ -296,12 +390,16 @@ function queueEntriesForLoad(entries, statusRefs, { appendToPending = false } = 
     pendingUpload.statusRefs.push(...statusRefs);
     refreshConflictText();
     uploadConflictBar.hidden = false;
+    syncUploadPanelVisibility();
+    updateComposerMeta();
     return;
   }
   if (inputEl.value.trim()) {
     pendingUpload = { entries: [...entries], statusRefs: [...statusRefs] };
     refreshConflictText();
     uploadConflictBar.hidden = false;
+    syncUploadPanelVisibility();
+    updateComposerMeta();
     return;
   }
   const label = statusRefs.length === 1 ? statusRefs[0].name : `${statusRefs.length} files`;
@@ -346,7 +444,6 @@ async function handleFiles(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
 
-  // A new file upload replaces an older pending upload and marks it cancelled
   hideConflictBar({ markCancelled: true });
 
   const batchCheck = validateBatch(files);
@@ -444,6 +541,7 @@ function isFileDrag(e) {
 }
 
 function clearAll() {
+  cancelAutoCheck();
   uploadGeneration++;
   hideConflictBar();
   uploadStatuses = [];
@@ -452,6 +550,7 @@ function clearAll() {
   inputEl.value = '';
   searchInput.value = '';
   state.allResults = [];
+  state.lastCheckedText = '';
   state.filter = 'all';
   state.search = '';
   state.visibleCount = PAGE_SIZE;
@@ -472,7 +571,7 @@ const DARK_THEMES = new Set(['midnight', 'dim', 'brown']);
 const deviceDarkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
 const themeState = {
-  mode: 'device', // 'device' | 'light' | 'dark'
+  mode: 'device',
   lastLight: 'white',
   lastDark: 'midnight'
 };
@@ -492,9 +591,7 @@ try {
 } catch {}
 
 function saveThemeState() {
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themeState));
-  } catch {}
+  try { localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themeState)); } catch {}
 }
 
 function getActiveTheme() {
@@ -518,8 +615,7 @@ function applyThemeState() {
   for (const btn of themeOptionBtns) {
     btn.setAttribute('aria-pressed', String(btn.dataset.themeOption === active));
   }
-  const activePolarity = DARK_THEMES.has(active) ? 'dark' : 'light';
-  showPolarityTab(activePolarity);
+  showPolarityTab(DARK_THEMES.has(active) ? 'dark' : 'light');
 }
 
 function setThemeMenuOpen(open) {
@@ -531,8 +627,7 @@ applyThemeState();
 
 themeBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  const willOpen = themePanel.hidden;
-  setThemeMenuOpen(willOpen);
+  setThemeMenuOpen(themePanel.hidden);
 });
 
 themeDeviceBtn.addEventListener('click', () => {
@@ -541,13 +636,8 @@ themeDeviceBtn.addEventListener('click', () => {
   applyThemeState();
 });
 
-tabLight.addEventListener('click', () => {
-  showPolarityTab('light');
-});
-
-tabDark.addEventListener('click', () => {
-  showPolarityTab('dark');
-});
+tabLight.addEventListener('click', () => showPolarityTab('light'));
+tabDark.addEventListener('click', () => showPolarityTab('dark'));
 
 themeOptionBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -586,14 +676,66 @@ if (deviceDarkMq) {
   else if (deviceDarkMq.addListener) deviceDarkMq.addListener(onDeviceSchemeChange);
 }
 
-// Events
+// Composer events
 checkBtn.addEventListener('click', () => runCheck({ scroll: true }));
-sampleBtn.addEventListener('click', loadSample);
 clearBtn.addEventListener('click', clearAll);
 
-uploadBtn.addEventListener('click', () => {
-  fileInput.click();
+pasteBtn.addEventListener('click', async () => {
+  if (!navigator.clipboard || !navigator.clipboard.readText) {
+    showToast('Clipboard paste is unavailable here — press Ctrl/⌘+V inside the box.');
+    inputEl.focus();
+    return;
+  }
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) {
+      showToast('Clipboard is empty.');
+      return;
+    }
+    inputEl.value = text;
+    scheduleAutoCheck(AUTO_CHECK_DELAY_INSTANT);
+  } catch {
+    showToast('Clipboard access was blocked — press Ctrl/⌘+V inside the box.');
+    inputEl.focus();
+  }
 });
+
+chipBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const preset = getPresetById(btn.dataset.preset);
+    if (!preset) return;
+    inputEl.value = preset.text;
+    scheduleAutoCheck(AUTO_CHECK_DELAY_INSTANT);
+  });
+});
+
+inputEl.addEventListener('compositionstart', () => {
+  isComposing = true;
+  cancelAutoCheck();
+});
+
+inputEl.addEventListener('compositionend', () => {
+  isComposing = false;
+  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
+});
+
+inputEl.addEventListener('input', () => {
+  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
+});
+
+inputEl.addEventListener('paste', () => {
+  setTimeout(() => scheduleAutoCheck(AUTO_CHECK_DELAY_INSTANT), 0);
+});
+
+inputEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    runCheck({ scroll: true });
+  }
+});
+
+// Upload events
+uploadBtn.addEventListener('click', () => fileInput.click());
 
 fileInput.addEventListener('change', () => {
   if (fileInput.files && fileInput.files.length) {
@@ -622,29 +764,39 @@ uploadCancelBtn.addEventListener('click', () => {
   showToast('Upload cancelled.');
 });
 
-// Drag & drop on textarea (file drags only; normal text dragging unaffected)
-inputEl.addEventListener('dragover', (e) => {
+// File-only drag overlay over the entire composer card (enter/leave counter; single drop handler)
+let dragDepth = 0;
+
+composerCard.addEventListener('dragenter', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
-  inputEl.classList.add('is-drag-over');
+  dragDepth++;
+  dropOverlay.hidden = false;
 });
 
-inputEl.addEventListener('dragleave', (e) => {
+composerCard.addEventListener('dragover', (e) => {
   if (!isFileDrag(e)) return;
-  if (e.target === inputEl) inputEl.classList.remove('is-drag-over');
+  e.preventDefault();
 });
 
-inputEl.addEventListener('drop', (e) => {
+composerCard.addEventListener('dragleave', (e) => {
+  if (!isFileDrag(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dropOverlay.hidden = true;
+});
+
+composerCard.addEventListener('drop', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
   e.stopPropagation();
-  inputEl.classList.remove('is-drag-over');
+  dragDepth = 0;
+  dropOverlay.hidden = true;
   if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
     handleFiles(e.dataTransfer.files);
   }
 });
 
-// Prevent stray file drops elsewhere on the page from opening in the browser
+// Prevent stray file drops outside the composer card from opening in the browser
 window.addEventListener('dragover', (e) => {
   if (isFileDrag(e)) e.preventDefault();
 });
@@ -652,19 +804,31 @@ window.addEventListener('dragover', (e) => {
 window.addEventListener('drop', (e) => {
   if (!isFileDrag(e)) return;
   e.preventDefault();
-  inputEl.classList.remove('is-drag-over');
+  dragDepth = 0;
+  dropOverlay.hidden = true;
+});
+
+// View toggle (manual choice wins; does not re-parse or lose state)
+viewTableBtn.addEventListener('click', () => {
+  state.viewMode = 'table';
+  updateUI();
+});
+
+viewCardsBtn.addEventListener('click', () => {
+  state.viewMode = 'cards';
+  updateUI();
+});
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (state.viewMode !== 'auto' || !state.allResults.length) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => updateUI(), 100);
 });
 
 guideToggleBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
-});
-
-inputEl.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-    e.preventDefault();
-    runCheck({ scroll: true });
-  }
 });
 
 filterPills.forEach((pill) => {
