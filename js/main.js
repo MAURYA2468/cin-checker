@@ -102,6 +102,8 @@ const homeGuideBtn = document.getElementById('home-guide-btn');
 const homeRefBtn = document.getElementById('home-ref-btn');
 const guideToggleBtn = document.getElementById('guide-toggle-btn');
 const refToggleBtn = document.getElementById('ref-toggle-btn');
+const guideCloseBtn = document.getElementById('guide-close-btn');
+const refCloseBtn = document.getElementById('ref-close-btn');
 const guideSection = document.getElementById('guide-section');
 const referenceSection = document.getElementById('reference-section');
 const referenceDetails = document.getElementById('reference-details');
@@ -1027,6 +1029,8 @@ function mountStaticIcons() {
   if (searchSlot) searchSlot.replaceChildren(createIcon('search', { size: 18, className: 'icon-svg search-icon' }));
   const topSlot = document.getElementById('back-to-top-icon');
   if (topSlot) topSlot.replaceChildren(createIcon('chevron', { size: 18 }));
+  if (guideCloseBtn) guideCloseBtn.replaceChildren(createIcon('clear', { size: 18 }));
+  if (refCloseBtn) refCloseBtn.replaceChildren(createIcon('clear', { size: 18 }));
   document.querySelectorAll('.theme-tick-slot').forEach((slot) => {
     slot.replaceChildren(createIcon('check', { size: 16, className: 'icon-svg theme-tick' }));
   });
@@ -1291,6 +1295,20 @@ guideToggleBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
 });
+
+if (guideCloseBtn) {
+  guideCloseBtn.addEventListener('click', () => {
+    state.guideOpen = false;
+    updateUI();
+  });
+}
+
+if (refCloseBtn) {
+  refCloseBtn.addEventListener('click', () => {
+    state.refOpen = false;
+    updateUI();
+  });
+}
 
 if (refToggleBtn) {
   refToggleBtn.addEventListener('click', () => {
