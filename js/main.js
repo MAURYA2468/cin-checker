@@ -1054,8 +1054,21 @@ themeDeviceBtn.addEventListener('click', () => {
   applyThemeState();
 });
 
-tabLight.addEventListener('click', () => showPolarityTab('light'));
-tabDark.addEventListener('click', () => showPolarityTab('dark'));
+tabLight.addEventListener('click', () => {
+  blendTheme();
+  themeState.mode = 'light';
+  if (!LIGHT_THEMES.has(themeState.lastLight)) themeState.lastLight = 'ivory';
+  saveThemeState();
+  applyThemeState();
+});
+
+tabDark.addEventListener('click', () => {
+  blendTheme();
+  themeState.mode = 'dark';
+  if (!DARK_THEMES.has(themeState.lastDark)) themeState.lastDark = 'charcoal';
+  saveThemeState();
+  applyThemeState();
+});
 
 themeOptionBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
