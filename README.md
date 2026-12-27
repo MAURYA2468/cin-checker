@@ -10,10 +10,10 @@ A client-side web tool that validates and decodes lists of Indian **Corporate Id
 
 - **Batch paste & cleaning:** Paste one identifier per line or separated by commas, tabs, semicolons, pipes, or spaces. Handles serial numbers (`1.`), invisible characters, trailing punctuation, and duplicate detection.
 - **File upload (client-side):** Choose or drag-and-drop up to **5** `.txt`, `.csv`, or `.tsv` files (**2 MB total**). Detects UTF-8/UTF-16 BOMs (with strict UTF-8 fallback to `windows-1252`), rejects empty/binary/Excel files with clear messages, parses quoted CSV/TSV fields, prompts for column selection when ambiguous, warns if cells contain `,`, `;`, or tabs, and enforces a **10,000-entry** limit on the final list.
-- **Detailed validation & decoder:** Reports every error with 1-based character positions and typo hints (e.g. `O` → `0`, missing hyphen in LLPIN). Invalid rows display their first error inline. Click any row/card (or press `Enter` / `Space` on its toggle button) to expand the listing status, proportional segment breakdown, errors, and warnings.
-- **Filtering, search & pagination:** Filter by `All`, `Valid`, `Warning`, `Invalid`, `Company`, or `LLP`, search across fields, and paginate 200 rows at a time for large lists.
-- **Export & sharing:** Formula-safe CSV export of filtered rows, **Copy invalid** (copies cleaned `value` entries strictly for invalid rows, excluding warnings), and URL hash (`#list=`) share links for shorter lists.
-- **Themes & accessibility:** **Match device** default with 4 light themes (`White`, `Cream`, `Mint`, `Mist`) and 3 dark themes (`Midnight`, `Dim`, `Warm brown`). Status badges pair an icon with a coloured word, tap targets are at least `44px`, form inputs are at least `16px`, and zoom is unlocked.
+- **Detailed validation & decoder:** Reports every error with 1-based character positions and typo hints (e.g. `O` → `0`, missing hyphen in LLPIN). Invalid rows display their first error inline. Cross-field errors and warnings highlight their exact decoder segments (with errors never downgraded to warnings). Click any row/card (or press `Enter` / `Space` on its toggle button) to expand the listing status, proportional segment breakdown, errors, and warnings.
+- **Filtering, search & pagination:** Filter by `All`, `Valid`, `Warning`, `Invalid`, `Company`, or `LLP`. Exact searches for `valid`, `invalid`, `warning`, `listed`, or `unlisted` match status/listing strictly; all other terms run substring search. Paginates 200 rows at a time.
+- **Export & sharing:** Formula-safe CSV export of filtered rows (keeping full LLP text), **Copy invalid** (copies cleaned `value` entries strictly for invalid rows, excluding warnings), and live URL hash (`#list=`) share links that respond to `hashchange`.
+- **Themes & accessibility:** **Match device** default with 4 light themes (`White`, `Cream`, `Mint`, `Mist`) and 3 high-contrast dark themes (`Midnight`, `Dim`, `Warm brown`). Status badges use `"Valid format"` / `"Warning"` / `"Invalid"` with an icon + coloured word. Desktop table shows compact `"N/A"` for LLP fields while cards show `"Not applicable (LLPIN)"`.
 
 ## Project structure
 
@@ -31,7 +31,10 @@ A client-side web tool that validates and decodes lists of Indian **Corporate Id
 ├── tests/
 │   ├── parser.test.js
 │   └── upload.test.js
-├── ai-chats/.gitkeep
+├── ai-chats/
+│   ├── NOTE.md
+│   └── antigravity/
+│       └── 2026-12-27-cin-checker-session.md
 ├── .gitignore
 ├── package.json        # Node test script
 └── README.md

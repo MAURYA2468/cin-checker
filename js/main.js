@@ -1,4 +1,4 @@
-import { parseList } from './parser.js';
+import { parseList, filterResults } from './parser.js';
 import { renderSummary, renderResults, renderReferenceTables } from './ui.js';
 import { downloadCsv, getInvalidLinesText, buildShareUrl, readSharedTextFromHash } from './export.js';
 import {
@@ -85,21 +85,7 @@ function showToast(msg) {
 }
 
 function getFilteredResults() {
-  const q = state.search.trim().toLowerCase();
-  return state.allResults.filter((r) => {
-    if (state.filter === 'valid' && r.status !== 'valid') return false;
-    if (state.filter === 'warning' && r.status !== 'warning') return false;
-    if (state.filter === 'invalid' && r.status !== 'invalid') return false;
-    if (state.filter === 'company' && r.kind !== 'Company') return false;
-    if (state.filter === 'llp' && r.kind !== 'LLP') return false;
-    if (!q) return true;
-    const haystack = [
-      r.value, r.raw, r.kind, r.status, r.listing, r.state,
-      r.year, r.type, r.industry, r.regNo,
-      ...r.errors, ...r.warnings
-    ].join(' ').toLowerCase();
-    return haystack.includes(q);
-  });
+  return filterResults(state.allResults, state.filter, state.search);
 }
 
 function updateUI() {
@@ -280,7 +266,7 @@ function applyEntries(entries, mode, label, statusRefs = []) {
     return false;
   }
   for (const ref of statusRefs) {
-    ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, 'loaded')}`;
+    ref.message = `${ref.name} — ${ref.baseText.replace(/\bready\b/, 'loaded')} · Line numbers refer to the loaded list, not the original file.`;
   }
   renderUploadStatuses();
   inputEl.value = merged.nextText;
@@ -531,16 +517,10 @@ themeDeviceBtn.addEventListener('click', () => {
 });
 
 tabLight.addEventListener('click', () => {
-  themeState.mode = 'light';
-  saveThemeState();
-  applyThemeState();
   showPolarityTab('light');
 });
 
 tabDark.addEventListener('click', () => {
-  themeState.mode = 'dark';
-  saveThemeState();
-  applyThemeState();
   showPolarityTab('dark');
 });
 
@@ -728,3 +708,11 @@ if (shared) {
 } else {
   updateUI();
 }
+
+window.addEventListener('hashchange', () => {
+  const nextShared = readSharedTextFromHash();
+  if (nextShared) {
+    inputEl.value = nextShared;
+    runCheck();
+  }
+});

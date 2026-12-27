@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseList, getSegments } from '../js/parser.js';
-import { buildCsv } from '../js/export.js';
+import { parseList, getSegments, filterResults } from '../js/parser.js';
+import { buildCsv, buildShareUrl, readSharedTextFromHash } from '../js/export.js';
 
 const one = (text) => parseList(text, 2026)[0];
 
@@ -75,4 +75,58 @@ test('keeps broken single CIN with space unsplit', () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'invalid');
   assert.match(rows[0].errors.join(' '), /22|space/i);
+});
+test('item 1: cross-field flags highlight decoder segments and never downgrade error to warning', () => {
+  const listedOpc = one('L17110MH2020OPC000000');
+  assert.equal(listedOpc.flags.listing, 'error');
+  assert.equal(listedOpc.flags.type, 'error');
+  assert.equal(listedOpc.flags.regNo, 'warning');
+  const segs = Object.fromEntries(getSegments(listedOpc).map((s) => [s.key, s.state]));
+  assert.equal(segs.listing, 'error');
+  assert.equal(segs.type, 'error');
+  assert.equal(segs.regNo, 'warning');
+
+  const listedPtc = one('L72200KA2015PTC123456');
+  assert.equal(listedPtc.flags.listing, 'warning');
+  assert.equal(listedPtc.flags.type, 'warning');
+
+  const earlyOpc = one('U72200KA2013OPC123456');
+  assert.equal(earlyOpc.flags.year, 'warning');
+  assert.equal(earlyOpc.flags.type, 'warning');
+
+  const newRocOldYear = one('U72200DC2020PTC123456');
+  assert.equal(newRocOldYear.flags.state, 'warning');
+  assert.equal(newRocOldYear.flags.year, 'warning');
+});
+test('item 2: splits two hyphenless LLPINs on one line', () => {
+  const rows = parseList('AAA1234 AAB1234', 2026);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].value, 'AAA-1234'.replace('-', ''));
+  assert.equal(rows[1].value, 'AAB1234');
+});
+test('item 3: strips trailing periods while keeping raw and skips dot-only entries', () => {
+  const rows = parseList('L17110MH1973PLC019786...\n...', 2026);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].value, 'L17110MH1973PLC019786');
+  assert.equal(rows[0].raw, 'L17110MH1973PLC019786...');
+  assert.equal(rows[0].status, 'valid');
+});
+test('item 5: exact status and listing search filters strictly', () => {
+  const sample = parseList('L17110MH1973PLC019786\nU72200KA2015PTC123456\nL72200KA2015PTC123456\nBAD12345', 2026);
+  assert.equal(filterResults(sample, 'all', 'valid').length, 2);
+  assert.equal(filterResults(sample, 'all', 'warning').length, 1);
+  assert.equal(filterResults(sample, 'all', 'invalid').length, 1);
+  assert.equal(filterResults(sample, 'all', 'listed').length, 2);
+  assert.equal(filterResults(sample, 'all', 'unlisted').length, 1);
+});
+test('item 8: LLPIN without hyphen labels digits as expected 5–8', () => {
+  const segs = getSegments(one('AAA1234'));
+  assert.equal(segs[2].pos, 'expected 5–8');
+});
+test('share-link building and reading round-trip and reject overly long lists', () => {
+  const built = buildShareUrl('AAA-1234\nL17110MH1973PLC019786', 'https://example.com/');
+  assert.equal(built.ok, true);
+  const hash = built.url.slice(built.url.indexOf('#'));
+  assert.equal(readSharedTextFromHash(hash), 'AAA-1234\nL17110MH1973PLC019786');
+  assert.equal(buildShareUrl('A'.repeat(9000), 'https://example.com/').ok, false);
 });

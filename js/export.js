@@ -70,9 +70,11 @@ export function getInvalidLinesText(results) {
     .join('\n');
 }
 
-export function buildShareUrl(text) {
+export function buildShareUrl(text, baseUrl) {
   const encoded = encodeURIComponent(text);
-  const base = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+  const base = baseUrl !== undefined
+    ? baseUrl
+    : `${window.location.origin}${window.location.pathname}${window.location.search}`;
   const full = `${base}#list=${encoded}`;
   if (full.length > MAX_SHARE_LENGTH) {
     return { ok: false, reason: 'List is too long for a share link. Use CSV export instead.' };
@@ -80,8 +82,8 @@ export function buildShareUrl(text) {
   return { ok: true, url: full };
 }
 
-export function readSharedTextFromHash() {
-  const hash = window.location.hash || '';
+export function readSharedTextFromHash(hashValue) {
+  const hash = hashValue !== undefined ? hashValue : (window.location.hash || '');
   if (!hash.startsWith('#list=')) return '';
   try {
     return decodeURIComponent(hash.slice(6));

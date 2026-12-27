@@ -4,7 +4,7 @@ import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const STATUS_META = {
-  valid: { label: 'Valid', cls: 'badge-valid', path: 'M20 6 9 17l-5-5' },
+  valid: { label: 'Valid format', cls: 'badge-valid', path: 'M20 6 9 17l-5-5' },
   warning: { label: 'Warning', cls: 'badge-warning', path: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z' },
   invalid: { label: 'Invalid', cls: 'badge-invalid', path: 'M18 6 6 18M6 6l12 12' }
 };
@@ -86,8 +86,8 @@ function makeDecoderStrip(result) {
   return strip;
 }
 
-function getDisplayField(result, field) {
-  if (result.kind === 'LLP') return 'Not applicable (LLPIN)';
+function getDisplayField(result, field, compact = false) {
+  if (result.kind === 'LLP') return compact ? 'N/A' : 'Not applicable (LLPIN)';
   const val = result[field];
   return val != null && val !== '' ? String(val) : '—';
 }
@@ -181,11 +181,12 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
   }
 
   const slice = filtered.slice(0, visibleCount);
+  const indexMap = new Map(allResults.map((item, idx) => [item, idx]));
 
   // 6-column table: Identifier, Status, Listing, State, Year, Type
   const tbody = el('tbody');
   slice.forEach((r) => {
-    const key = `${r.line}:${r.value}`;
+    const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
     const isExpanded = expandedKeys.has(key);
     const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
 
@@ -210,9 +211,9 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
     }, [
       el('td', { className: 'col-id' }, [toggleBtn]),
       el('td', { className: 'col-status' }, [makeBadge(r.status)]),
-      el('td', { className: 'col-listing', text: getDisplayField(r, 'listing') }),
-      el('td', { className: 'col-state', text: getDisplayField(r, 'state') }),
-      el('td', { className: 'col-year mono', text: getDisplayField(r, 'year') }),
+      el('td', { className: 'col-listing', text: getDisplayField(r, 'listing', true) }),
+      el('td', { className: 'col-state', text: getDisplayField(r, 'state', true) }),
+      el('td', { className: 'col-year mono', text: getDisplayField(r, 'year', true) }),
       el('td', { className: 'col-type', text: r.type || '—' })
     ]);
     tbody.appendChild(tr);
@@ -255,7 +256,7 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
   // Cards (mobile & narrow right panel)
   const cardsWrap = el('div', { className: 'cards-list' });
   slice.forEach((r) => {
-    const key = `${r.line}:${r.value}`;
+    const key = `${indexMap.get(r)}:${r.line}:${r.value}`;
     const isExpanded = expandedKeys.has(key);
     const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
 
