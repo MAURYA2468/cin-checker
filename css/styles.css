@@ -2256,6 +2256,16 @@ html.theme-transitioning .feedback-bar {
   .results-table .drawer-type-row {
     display: none;
   }
+
+  .page-bg-illustration {
+    height: 100vh;
+    height: 100lvh;
+    transform: translateZ(0);
+  }
+
+  body {
+    min-height: 100svh;
+  }
 }
 
 /* Compact 2-column segment grid inside pinned table drawer on narrow phones */
@@ -2668,6 +2678,17 @@ html.theme-transitioning .feedback-bar {
 
 .footer-inner p {
   margin: 0;
+}
+
+/* Avoid Android Chrome compositor blank-flash when address bar slides in/out.
+   Placed after base .site-header and .site-footer rules so it wins the cascade. */
+@media (max-width: 899px) {
+  .site-header,
+  .site-footer {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg);
+  }
 }
 
 /* Narrow decoder grids */

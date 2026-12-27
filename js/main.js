@@ -1198,10 +1198,17 @@ viewCardsBtn.addEventListener('click', () => {
 });
 
 let resizeTimer = null;
+let lastWindowWidth = window.innerWidth;
 window.addEventListener('resize', () => {
+  const nextWidth = window.innerWidth;
+  if (nextWidth === lastWindowWidth) return;
+  lastWindowWidth = nextWidth;
   if (state.viewMode !== 'auto' || !state.allResults.length) return;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => updateUI(), 100);
+  resizeTimer = setTimeout(() => {
+    suppressRowStagger = true;
+    updateUI();
+  }, 100);
 });
 
 guideToggleBtn.addEventListener('click', () => {
