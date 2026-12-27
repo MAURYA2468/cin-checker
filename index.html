@@ -256,7 +256,77 @@
         </button>
       </div>
 
-      <section id="guide-section" class="guide-panel" aria-labelledby="guide-heading">
+      <div id="undo-bar" class="undo-bar" role="status" aria-live="polite" hidden>
+        <span id="undo-text" class="undo-text"></span>
+        <button type="button" id="undo-btn" class="btn btn-secondary btn-sm">Undo</button>
+      </div>
+
+      <div id="home-hero" class="home-hero">
+        <svg class="hero-illustration" viewBox="0 0 420 260" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <!-- Back office tower -->
+          <rect x="252" y="34" width="76" height="202" rx="4"/>
+          <line x1="270" y1="58" x2="284" y2="58"/>
+          <line x1="296" y1="58" x2="310" y2="58"/>
+          <line x1="270" y1="80" x2="284" y2="80"/>
+          <line x1="296" y1="80" x2="310" y2="80"/>
+          <line x1="270" y1="102" x2="284" y2="102"/>
+          <line x1="296" y1="102" x2="310" y2="102"/>
+          <line x1="270" y1="124" x2="284" y2="124"/>
+          <line x1="296" y1="124" x2="310" y2="124"/>
+          <line x1="270" y1="146" x2="284" y2="146"/>
+          <line x1="296" y1="146" x2="310" y2="146"/>
+          <line x1="270" y1="168" x2="284" y2="168"/>
+          <line x1="296" y1="168" x2="310" y2="168"/>
+          <!-- Side office building -->
+          <rect x="336" y="96" width="60" height="140" rx="4"/>
+          <line x1="350" y1="118" x2="362" y2="118"/>
+          <line x1="372" y1="118" x2="384" y2="118"/>
+          <line x1="350" y1="140" x2="362" y2="140"/>
+          <line x1="372" y1="140" x2="384" y2="140"/>
+          <line x1="350" y1="162" x2="362" y2="162"/>
+          <line x1="372" y1="162" x2="384" y2="162"/>
+          <line x1="350" y1="184" x2="362" y2="184"/>
+          <line x1="372" y1="184" x2="384" y2="184"/>
+          <rect x="356" y="206" width="20" height="30" rx="2"/>
+          <!-- Shorter building -->
+          <rect x="194" y="128" width="50" height="108" rx="4"/>
+          <line x1="206" y1="150" x2="232" y2="150"/>
+          <line x1="206" y1="170" x2="232" y2="170"/>
+          <line x1="206" y1="190" x2="232" y2="190"/>
+          <!-- Ground line -->
+          <line x1="16" y1="236" x2="404" y2="236"/>
+          <!-- Back document -->
+          <path d="M98 62h78l24 24v124a6 6 0 0 1-6 6H98a6 6 0 0 1-6-6V68a6 6 0 0 1 6-6Z"/>
+          <path d="M176 62v24h24"/>
+          <line x1="112" y1="108" x2="180" y2="108"/>
+          <line x1="112" y1="128" x2="172" y2="128"/>
+          <line x1="112" y1="148" x2="160" y2="148"/>
+          <!-- Front document -->
+          <path d="M40 94h78l24 24v102a6 6 0 0 1-6 6H40a6 6 0 0 1-6-6V100a6 6 0 0 1 6-6Z"/>
+          <path d="M118 94v24h24"/>
+          <line x1="54" y1="138" x2="122" y2="138"/>
+          <line x1="54" y1="156" x2="112" y2="156"/>
+          <line x1="54" y1="174" x2="96" y2="174"/>
+          <!-- Checkmark seal on front document -->
+          <circle cx="110" cy="196" r="14"/>
+          <path d="m104 196 4 4 8-8"/>
+        </svg>
+
+        <div class="home-hero-content">
+          <h2 class="home-hero-title">Check Indian CIN &amp; LLPIN formats locally</h2>
+          <p class="home-hero-sub">Paste one or more identifiers on the left, or upload a .txt, .csv, .tsv, or .pdf file to decode segments and spot typos instantly.</p>
+          <div class="home-hero-links">
+            <button type="button" id="home-guide-btn" class="link-btn" aria-expanded="false" aria-controls="guide-section">
+              How to read a CIN
+            </button>
+            <button type="button" id="home-ref-btn" class="link-btn" aria-expanded="false" aria-controls="reference-details">
+              Code reference
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <section id="guide-section" class="guide-panel" aria-labelledby="guide-heading" hidden>
         <div class="section-head">
           <h2 id="guide-heading">How to read a CIN</h2>
           <p class="muted">A Corporate Identity Number (CIN) has 21 characters split into 6 segments. An LLPIN has 3 letters, a hyphen, and 4 digits (e.g. <code>AAA-1234</code>).</p>
@@ -302,7 +372,7 @@
         </div>
 
         <div id="reference-section" class="reference-wrap">
-          <details class="ref-details">
+          <details id="reference-details" class="ref-details">
             <summary>Code reference: State / ROC &amp; Company type codes</summary>
             <div class="ref-grid" id="reference-content"></div>
           </details>

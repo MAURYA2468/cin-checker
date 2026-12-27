@@ -103,3 +103,38 @@ export function getStaleResultsState(currentText, lastCheckedText, hasResults) {
 
   return { isStale, isLargeList, note };
 }
+
+export function countExactOccurrences(text, token) {
+  const haystack = String(text ?? '');
+  const needle = String(token ?? '');
+  if (!needle) return 0;
+  let count = 0;
+  let pos = 0;
+  while ((pos = haystack.indexOf(needle, pos)) !== -1) {
+    count++;
+    pos += needle.length;
+  }
+  return count;
+}
+
+export function canApplySuggestion(fullText, lineNumber, rawToken, suggestion) {
+  if (!rawToken || !suggestion || !Number.isInteger(lineNumber) || lineNumber < 1) return false;
+  const lines = String(fullText ?? '').split(/\r\n|\r|\n/);
+  const line = lines[lineNumber - 1];
+  if (line === undefined) return false;
+  return countExactOccurrences(line, rawToken) === 1;
+}
+
+export function applySuggestionToText(fullText, lineNumber, rawToken, suggestion) {
+  const text = String(fullText ?? '');
+  if (!canApplySuggestion(text, lineNumber, rawToken, suggestion)) {
+    return { ok: false, nextText: text };
+  }
+  const parts = text.split(/(\r\n|\r|\n)/);
+  const idx = (lineNumber - 1) * 2;
+  const line = parts[idx];
+  const at = line.indexOf(rawToken);
+  if (at === -1) return { ok: false, nextText: text };
+  parts[idx] = line.slice(0, at) + suggestion + line.slice(at + rawToken.length);
+  return { ok: true, nextText: parts.join('') };
+}

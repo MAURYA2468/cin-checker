@@ -1,6 +1,6 @@
 import { getSegments } from './parser.js';
 import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
-import { computeSummaryCounts } from './ui-helpers.js';
+import { computeSummaryCounts, canApplySuggestion } from './ui-helpers.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -93,7 +93,7 @@ function getDisplayField(result, field, compact = false) {
   return val != null && val !== '' ? String(val) : '—';
 }
 
-function makeDetailBlock(result) {
+function makeDetailBlock(result, { inputText, onApplyFix, onJumpToDuplicate }) {
   const children = [];
 
   const metaLine = el('div', { className: 'detail-meta' }, [
@@ -110,6 +110,26 @@ function makeDetailBlock(result) {
   const issues = makeIssuesList(result);
   if (issues) children.push(el('div', { className: 'detail-issues' }, [issues]));
 
+  if (result.suggestion && canApplySuggestion(inputText, result.line, result.raw, result.suggestion)) {
+    children.push(
+      el('div', { className: 'fix-row' }, [
+        el('span', { className: 'fix-hint' }, [
+          'Suggested fix: ',
+          el('code', { text: result.suggestion })
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm apply-fix-btn',
+          onClick: (e) => {
+            e.stopPropagation();
+            onApplyFix(result);
+          },
+          text: 'Apply fix'
+        })
+      ])
+    );
+  }
+
   if (result.raw !== result.value) {
     children.push(
       el('p', { className: 'raw-line' }, [
@@ -122,7 +142,18 @@ function makeDetailBlock(result) {
   }
   if (result.duplicateOf) {
     children.push(
-      el('p', { className: 'raw-line', text: `Duplicate of line ${result.duplicateOf}.` })
+      el('p', { className: 'raw-line' }, [
+        el('button', {
+          type: 'button',
+          className: 'dup-link-inline',
+          onClick: (e) => {
+            e.stopPropagation();
+            onJumpToDuplicate(result);
+          },
+          text: `Duplicate of line ${result.duplicateOf}`
+        }),
+        '.'
+      ])
     );
   }
   return el('div', { className: 'detail-block' }, children);
@@ -168,7 +199,18 @@ export function renderSummary(container, wrap, barEl, allResults, activeFilter, 
   barEl.replaceChildren(...barSegs);
 }
 
-export function renderResults(container, { allResults, filtered, visibleCount, expandedKeys, viewMode, onToggleExpand, onResetFilters }) {
+export function renderResults(container, {
+  allResults,
+  filtered,
+  visibleCount,
+  expandedKeys,
+  viewMode,
+  inputText = '',
+  onToggleExpand,
+  onResetFilters,
+  onApplyFix,
+  onJumpToDuplicate
+}) {
   if (!allResults.length) {
     container.hidden = true;
     container.replaceChildren();
@@ -217,11 +259,24 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
 
       const idCellContent = [
         el('span', { className: 'id-cell', text: r.value }),
-        r.duplicateOf ? el('span', { className: 'dup-tag', style: 'margin-inline-start:6px', text: `dup L${r.duplicateOf}` }) : null
+        r.duplicateOf
+          ? el('button', {
+              type: 'button',
+              className: 'dup-tag dup-link',
+              style: 'margin-inline-start:6px',
+              'aria-label': `Duplicate of line ${r.duplicateOf} — jump to first row`,
+              onClick: (e) => {
+                e.stopPropagation();
+                onJumpToDuplicate(r);
+              },
+              text: `dup L${r.duplicateOf}`
+            })
+          : null
       ];
 
       const tr = el('tr', {
         className: `data-row ${isExpanded ? 'is-expanded' : ''} ${hasFirstError ? 'has-error-preview' : ''}`.trim(),
+        'data-row-key': key,
         onClick: () => onToggleExpand(key)
       }, [
         el('td', { className: 'col-line mono muted', text: String(r.line) }),
@@ -249,7 +304,7 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
       if (isExpanded) {
         tbody.appendChild(
           el('tr', { className: 'detail-row' }, [
-            el('td', { colspan: '9' }, [makeDetailBlock(r)])
+            el('td', { colspan: '9' }, [makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate })])
           ])
         );
       }
@@ -285,11 +340,24 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
     const isExpanded = expandedKeys.has(key);
     const hasFirstError = r.status === 'invalid' && r.errors.length > 0;
 
-    const card = el('article', { className: 'result-card' }, [
+    const cardSubChildren = [`Line ${r.line} · ${r.kind}`];
+    if (r.duplicateOf) {
+      cardSubChildren.push(' · ');
+      cardSubChildren.push(
+        el('button', {
+          type: 'button',
+          className: 'dup-link-inline',
+          onClick: () => onJumpToDuplicate(r),
+          text: `Duplicate of line ${r.duplicateOf}`
+        })
+      );
+    }
+
+    const card = el('article', { className: 'result-card', 'data-row-key': key }, [
       el('div', { className: 'card-top' }, [
         el('div', { className: 'card-id-group' }, [
           el('div', { className: 'card-id', text: r.value }),
-          el('div', { className: 'card-sub muted', text: `Line ${r.line} · ${r.kind}${r.duplicateOf ? ` · Duplicate of line ${r.duplicateOf}` : ''}` })
+          el('div', { className: 'card-sub muted' }, cardSubChildren)
         ]),
         makeBadge(r.status)
       ]),
@@ -317,7 +385,7 @@ export function renderResults(container, { allResults, filtered, visibleCount, e
     );
 
     if (isExpanded) {
-      card.appendChild(makeDetailBlock(r));
+      card.appendChild(makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate }));
     }
 
     cardsWrap.appendChild(card);

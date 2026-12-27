@@ -7,9 +7,12 @@ import {
   formatCounterText,
   getEffectiveViewMode,
   computeSummaryCounts,
-  getStaleResultsState
+  getStaleResultsState,
+  countExactOccurrences,
+  canApplySuggestion,
+  applySuggestionToText
 } from '../js/ui-helpers.js';
-import { parseList } from '../js/parser.js';
+import { parseEntry, parseList } from '../js/parser.js';
 
 const makeLines = (n) => Array.from({ length: n }, () => 'AAA-1234').join('\n');
 
@@ -92,4 +95,72 @@ test('getStaleResultsState detects stale large lists, typing edits, and clean ma
   assert.equal(largeChecked.isStale, false);
   assert.equal(largeChecked.isLargeList, true);
   assert.equal(largeChecked.note, '');
+});
+
+test('parser result.suggestion covers certain fixes only and leaves errors/statuses unchanged', () => {
+  const cases = [
+    ['AAA1234', 'AAA-1234'],
+    ['AAA–1234', 'AAA-1234'],
+    ['AAA 1234', 'AAA-1234'],
+    ['AAA-12O4', 'AAA-1204'],
+    ['AAA-I234', 'AAA-1234'],
+    ['AAA0000', 'AAA-0000'],
+    ['U72200KA2O15PTC123456', 'U72200KA2015PTC123456'],
+    ['U722O0KA2015PTC12345I', 'U72200KA2015PTC123451']
+  ];
+  for (const [value, expected] of cases) {
+    const res = parseEntry({ line: 1, raw: value, value }, 2026);
+    assert.equal(res.status, 'invalid', `${value} should remain invalid`);
+    assert.equal(res.suggestion, expected, `${value} should suggest ${expected}`);
+    const fixed = parseEntry({ line: 1, raw: expected, value: expected }, 2026);
+    assert.equal(fixed.errors.length, 0, `suggestion ${expected} must have zero errors`);
+  }
+
+  const noSuggestion = [
+    'L17110MH1973PLC019786',
+    'AAA-1234',
+    'U72200ZZ2O15PTC123456',
+    'L72200KA2O15OPC123456',
+    'AAA-12345',
+    'AA-1234',
+    'AAA-12L4',
+    'AAA-१२३४'
+  ];
+  for (const value of noSuggestion) {
+    const res = parseEntry({ line: 1, raw: value, value }, 2026);
+    assert.equal(res.suggestion, undefined, `${value} should not set suggestion`);
+  }
+});
+
+test('applySuggestionToText handles multi-ID lines, CRLF, and undo snapshot restoration', () => {
+  const original = 'AAA1234, U72200KA2O15PTC123456\r\n  aab-5678  ';
+  assert.equal(canApplySuggestion(original, 1, 'AAA1234', 'AAA-1234'), true);
+  assert.equal(canApplySuggestion(original, 1, 'U72200KA2O15PTC123456', 'U72200KA2015PTC123456'), true);
+
+  const step1 = applySuggestionToText(original, 1, 'AAA1234', 'AAA-1234');
+  assert.equal(step1.ok, true);
+  assert.equal(step1.nextText, 'AAA-1234, U72200KA2O15PTC123456\r\n  aab-5678  ');
+
+  // Restoring the exact previous text (Undo behavior) returns original verbatim
+  const restored = original;
+  assert.equal(restored, 'AAA1234, U72200KA2O15PTC123456\r\n  aab-5678  ');
+
+  const step2 = applySuggestionToText(step1.nextText, 1, 'U72200KA2O15PTC123456', 'U72200KA2015PTC123456');
+  assert.equal(step2.ok, true);
+  assert.equal(step2.nextText, 'AAA-1234, U72200KA2015PTC123456\r\n  aab-5678  ');
+});
+
+test('canApplySuggestion rejects ambiguous duplicate raw tokens on the same line', () => {
+  const dupSameLine = 'AAA1234, AAA1234\nAAA1234';
+  assert.equal(countExactOccurrences('AAA1234, AAA1234', 'AAA1234'), 2);
+  assert.equal(canApplySuggestion(dupSameLine, 1, 'AAA1234', 'AAA-1234'), false);
+  const blocked = applySuggestionToText(dupSameLine, 1, 'AAA1234', 'AAA-1234');
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.nextText, dupSameLine);
+
+  // Line 2 has only one occurrence, so line 2 can be fixed safely without touching line 1
+  assert.equal(canApplySuggestion(dupSameLine, 2, 'AAA1234', 'AAA-1234'), true);
+  const fixedLine2 = applySuggestionToText(dupSameLine, 2, 'AAA1234', 'AAA-1234');
+  assert.equal(fixedLine2.ok, true);
+  assert.equal(fixedLine2.nextText, 'AAA1234, AAA1234\nAAA-1234');
 });

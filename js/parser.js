@@ -114,7 +114,46 @@ function matchLlpinNearMiss(value) {
   return [m[0], left, right];
 }
 
-export function parseEntry(entry, currentYear = new Date().getFullYear()) {
+function computeSuggestion(entry, result, currentYear) {
+  const { value } = entry;
+  if (!value) return undefined;
+
+  let candidate;
+  const llpin = value.match(/^([A-Z]{3})[\s\-\u2010-\u2015]*(\d{4})$/);
+  if (llpin) {
+    const normal = `${llpin[1]}-${llpin[2]}`;
+    if (value !== normal) candidate = normal;
+  } else {
+    const nearMiss = matchLlpinNearMiss(value);
+    if (nearMiss && nearMiss[1].length === 3 && nearMiss[2].length === 4 && !/^\d+$/.test(nearMiss[2])) {
+      if (/^[0-9OI]+$/.test(nearMiss[2])) {
+        const fixedNum = nearMiss[2].replace(/O/g, '0').replace(/I/g, '1');
+        if (/^\d{4}$/.test(fixedNum)) candidate = `${nearMiss[1]}-${fixedNum}`;
+      }
+    } else if (result.kind === 'Company') {
+      const chars = Array.from(value);
+      if (chars.length === 21) {
+        const fixRange = (from, to) => {
+          for (let i = from; i < to; i++) {
+            if (chars[i] === 'O') chars[i] = '0';
+            else if (chars[i] === 'I') chars[i] = '1';
+          }
+        };
+        fixRange(1, 6);
+        fixRange(8, 12);
+        fixRange(15, 21);
+        const joined = chars.join('');
+        if (joined !== value) candidate = joined;
+      }
+    }
+  }
+
+  if (!candidate || candidate === value) return undefined;
+  const rechecked = parseEntryInternal({ ...entry, value: candidate }, currentYear, false);
+  return rechecked.errors.length === 0 ? candidate : undefined;
+}
+
+function parseEntryInternal(entry, currentYear, includeSuggestion) {
   const { value } = entry;
   const charLen = Array.from(value).length;
   const r = { ...entry, kind: 'Unknown', errors: [], warnings: [], flags: {} };
@@ -162,7 +201,15 @@ export function parseEntry(entry, currentYear = new Date().getFullYear()) {
     r.errors.push('Not recognised: a CIN has 21 characters and an LLPIN looks like AAA-1234.');
   }
   r.status = r.errors.length ? 'invalid' : r.warnings.length ? 'warning' : 'valid';
+  if (includeSuggestion && r.errors.length > 0) {
+    const suggestion = computeSuggestion(entry, r, currentYear);
+    if (suggestion) r.suggestion = suggestion;
+  }
   return r;
+}
+
+export function parseEntry(entry, currentYear = new Date().getFullYear()) {
+  return parseEntryInternal(entry, currentYear, true);
 }
 
 export function getSegments(result) {

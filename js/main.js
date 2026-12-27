@@ -17,7 +17,8 @@ import {
   formatCounterText,
   getPresetById,
   getEffectiveViewMode,
-  getStaleResultsState
+  getStaleResultsState,
+  applySuggestionToText
 } from './ui-helpers.js';
 
 const PAGE_SIZE = 200;
@@ -30,7 +31,8 @@ const state = {
   visibleCount: PAGE_SIZE,
   expandedKeys: new Set(),
   guideOpen: false,
-  viewMode: 'auto' // 'auto' | 'table' | 'cards'
+  viewMode: 'auto', // 'auto' | 'table' | 'cards'
+  undoFix: null
 };
 
 const composerCard = document.getElementById('composer-card');
@@ -52,8 +54,15 @@ const viewTableBtn = document.getElementById('view-table-btn');
 const viewCardsBtn = document.getElementById('view-cards-btn');
 const resultsMetaRow = document.getElementById('results-meta-row');
 const resultsMeta = document.getElementById('results-meta');
+const undoBar = document.getElementById('undo-bar');
+const undoText = document.getElementById('undo-text');
+const undoBtn = document.getElementById('undo-btn');
+const homeHero = document.getElementById('home-hero');
+const homeGuideBtn = document.getElementById('home-guide-btn');
+const homeRefBtn = document.getElementById('home-ref-btn');
 const guideToggleBtn = document.getElementById('guide-toggle-btn');
 const guideSection = document.getElementById('guide-section');
+const referenceDetails = document.getElementById('reference-details');
 const resultsContainer = document.getElementById('results-container');
 const showMoreWrap = document.getElementById('show-more-wrap');
 const showMoreBtn = document.getElementById('show-more-btn');
@@ -141,6 +150,82 @@ function resetFilters() {
   updateUI();
 }
 
+let jumpHighlightTimer = null;
+
+function clearUndoFix() {
+  state.undoFix = null;
+  undoBar.hidden = true;
+  undoText.textContent = '';
+}
+
+function showUndoFix(from, to) {
+  undoText.textContent = `Applied fix: ${from} → ${to}`;
+  undoBar.hidden = false;
+}
+
+function handleApplyFix(result) {
+  if (!result || !result.suggestion) return;
+  const previousText = inputEl.value;
+  const applied = applySuggestionToText(previousText, result.line, result.raw, result.suggestion);
+  if (!applied.ok) {
+    showToast('Could not apply fix safely — edit that line directly.');
+    return;
+  }
+  state.undoFix = { previousText, from: result.raw, to: result.suggestion };
+  inputEl.value = applied.nextText;
+  runCheck({ quiet: true });
+  showUndoFix(result.raw, result.suggestion);
+}
+
+function handleUndoFix() {
+  if (!state.undoFix) return;
+  inputEl.value = state.undoFix.previousText;
+  clearUndoFix();
+  runCheck({ quiet: true });
+  showToast('Fix undone.');
+}
+
+function handleJumpToDuplicate(result) {
+  if (!result || !result.duplicateOf) return;
+  const targetIdx = state.allResults.findIndex((r) => r.value === result.value && r.line === result.duplicateOf);
+  if (targetIdx === -1) return;
+  const target = state.allResults[targetIdx];
+  const key = `${targetIdx}:${target.line}:${target.value}`;
+
+  let filtered = getFilteredResults();
+  let filteredIdx = filtered.indexOf(target);
+  if (filteredIdx === -1) {
+    state.filter = 'all';
+    state.search = '';
+    searchInput.value = '';
+    filtered = getFilteredResults();
+    filteredIdx = filtered.indexOf(target);
+  }
+  if (filteredIdx >= state.visibleCount) {
+    state.visibleCount = Math.ceil((filteredIdx + 1) / PAGE_SIZE) * PAGE_SIZE;
+  }
+
+  updateUI();
+
+  const rowEl = resultsContainer.querySelector(`[data-row-key="${CSS.escape(key)}"]`);
+  if (!rowEl) return;
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  rowEl.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+
+  const focusBtn = resultsContainer.querySelector(`[data-expand-key="${CSS.escape(key)}"]`);
+  if (focusBtn) {
+    try { focusBtn.focus({ preventScroll: true }); } catch { focusBtn.focus(); }
+  }
+
+  resultsContainer.querySelectorAll('.is-jump-highlight').forEach((n) => n.classList.remove('is-jump-highlight'));
+  rowEl.classList.add('is-jump-highlight');
+  clearTimeout(jumpHighlightTimer);
+  jumpHighlightTimer = setTimeout(() => {
+    rowEl.classList.remove('is-jump-highlight');
+  }, 1800);
+}
+
 function updateUI() {
   const hasResults = state.allResults.length > 0;
   const effectiveView = getEffectiveViewMode(state.viewMode, window.innerWidth);
@@ -148,9 +233,12 @@ function updateUI() {
   composerCard.classList.toggle('is-compact', hasResults);
   toolbar.hidden = !hasResults;
   resultsMetaRow.hidden = !hasResults;
-  guideSection.hidden = hasResults ? !state.guideOpen : false;
+  homeHero.hidden = hasResults;
+  guideSection.hidden = !state.guideOpen;
   guideToggleBtn.setAttribute('aria-expanded', String(state.guideOpen));
   guideToggleBtn.textContent = state.guideOpen ? 'Hide guide' : 'How to read a CIN';
+  homeGuideBtn.setAttribute('aria-expanded', String(state.guideOpen));
+  homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
 
   viewTableBtn.setAttribute('aria-pressed', String(effectiveView === 'table'));
   viewCardsBtn.setAttribute('aria-pressed', String(effectiveView === 'cards'));
@@ -182,6 +270,7 @@ function updateUI() {
     visibleCount: state.visibleCount,
     expandedKeys: state.expandedKeys,
     viewMode: effectiveView,
+    inputText: inputEl.value,
     onToggleExpand: (key) => {
       if (state.expandedKeys.has(key)) state.expandedKeys.delete(key);
       else state.expandedKeys.add(key);
@@ -189,7 +278,9 @@ function updateUI() {
       const btn = resultsContainer.querySelector(`[data-expand-key="${CSS.escape(key)}"]`);
       if (btn) btn.focus();
     },
-    onResetFilters: resetFilters
+    onResetFilters: resetFilters,
+    onApplyFix: handleApplyFix,
+    onJumpToDuplicate: handleJumpToDuplicate
   });
 
   const remaining = filtered.length - state.visibleCount;
@@ -368,6 +459,7 @@ function applyEntries(entries, mode, label, statusRefs = []) {
     renderUploadStatuses();
     return false;
   }
+  clearUndoFix();
   inputEl.value = merged.nextText;
   hideConflictBar();
   runCheck();
@@ -542,6 +634,7 @@ function isFileDrag(e) {
 
 function clearAll() {
   cancelAutoCheck();
+  clearUndoFix();
   uploadGeneration++;
   hideConflictBar();
   uploadStatuses = [];
@@ -704,6 +797,7 @@ chipBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     const preset = getPresetById(btn.dataset.preset);
     if (!preset) return;
+    clearUndoFix();
     inputEl.value = preset.text;
     scheduleAutoCheck(AUTO_CHECK_DELAY_INSTANT);
   });
@@ -716,14 +810,17 @@ inputEl.addEventListener('compositionstart', () => {
 
 inputEl.addEventListener('compositionend', () => {
   isComposing = false;
+  clearUndoFix();
   scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
 });
 
 inputEl.addEventListener('input', () => {
+  clearUndoFix();
   scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
 });
 
 inputEl.addEventListener('paste', () => {
+  clearUndoFix();
   setTimeout(() => scheduleAutoCheck(AUTO_CHECK_DELAY_INSTANT), 0);
 });
 
@@ -829,6 +926,32 @@ window.addEventListener('resize', () => {
 guideToggleBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
+});
+
+undoBtn.addEventListener('click', handleUndoFix);
+
+homeGuideBtn.addEventListener('click', () => {
+  state.guideOpen = !state.guideOpen;
+  updateUI();
+  if (state.guideOpen) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    guideSection.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  }
+});
+
+homeRefBtn.addEventListener('click', () => {
+  const willOpen = !(state.guideOpen && referenceDetails.open);
+  state.guideOpen = willOpen;
+  referenceDetails.open = willOpen;
+  updateUI();
+  if (willOpen) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    referenceDetails.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+  }
+});
+
+referenceDetails.addEventListener('toggle', () => {
+  homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
 });
 
 filterPills.forEach((pill) => {
