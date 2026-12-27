@@ -242,3 +242,25 @@ test('strict LLPIN near-misses classify as LLP invalid with compound errors', ()
   assert.match(missingHyphenZeros.errors.join(' '), /Did you mean AAA-0000\?/);
   assert.match(missingHyphenZeros.warnings.join(' '), /LLPIN number is all zeros\./);
 });
+
+test('CIN-like classification rejects HTML/formulas while keeping short or hyphenated CINs as Company', () => {
+  const html = one('<script>alert(1)</script>');
+  assert.equal(html.kind, 'Unknown');
+  assert.equal(html.status, 'invalid');
+  assert.match(html.errors[0], /^Not recognised:/);
+
+  const formula = one('=HYPERLINK("https://example.com",1)');
+  assert.equal(formula.kind, 'Unknown');
+  assert.equal(formula.status, 'invalid');
+  assert.match(formula.errors[0], /^Not recognised:/);
+
+  const shortCin = one('L17110MH1973PLC01978');
+  assert.equal(shortCin.kind, 'Company');
+  assert.equal(shortCin.status, 'invalid');
+  assert.match(shortCin.errors.join(' '), /21 characters/);
+
+  const hyphenCin = one('L17110-MH1973PLC019786');
+  assert.equal(hyphenCin.kind, 'Company');
+  assert.equal(hyphenCin.status, 'invalid');
+  assert.match(hyphenCin.errors.join(' '), /21 characters|Illegal characters/);
+});

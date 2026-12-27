@@ -194,7 +194,11 @@ function parseEntryInternal(entry, currentYear, includeSuggestion) {
     }
     for (const field of ['listing', 'state', 'year', 'industry', 'regNo']) r[field] = 'Not applicable (LLPIN)';
     r.type = 'Limited liability partnership';
-  } else if (/\d/.test(value) && (charLen >= 15 || /^[LU]\d/.test(value))) {
+  } else if (/\d/.test(value) && (
+    /^[LU]\d/.test(value) ||
+    /^[A-Z0-9]{15,25}$/.test(value) ||
+    (charLen >= 18 && charLen <= 25 && /^\d{5}[A-Z]{2}\d{4}/.test(value.replace(/^[^\x00-\x7F]/u, '')))
+  )) {
     r.kind = 'Company';
     checkCin(r, currentYear);
   } else {

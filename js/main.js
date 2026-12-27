@@ -403,7 +403,8 @@ function handleJumpToDuplicate(result) {
 
 function updateUI() {
   const hasResults = state.allResults.length > 0;
-  const effectiveView = getEffectiveViewMode(state.viewMode, window.innerWidth);
+  const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const effectiveView = getEffectiveViewMode(state.viewMode, (window.innerWidth * 16) / rootFontPx);
 
   composerCard.classList.toggle('is-compact', hasResults);
   toolbar.hidden = !hasResults;

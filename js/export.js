@@ -52,7 +52,7 @@ export function buildCsv(results) {
 
 export function downloadCsv(results, filename = 'cin-check-results.csv') {
   const csv = buildCsv(results);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -2129,7 +2129,6 @@ html.theme-transitioning .feedback-bar {
 
   .results-table td.col-status {
     order: 3;
-    margin-inline-start: auto;
     flex-shrink: 0;
   }
 
@@ -2139,6 +2138,7 @@ html.theme-transitioning .feedback-bar {
 
   .results-table td.col-expand {
     order: 4;
+    margin-inline-start: auto;
     flex-shrink: 0;
   }
 

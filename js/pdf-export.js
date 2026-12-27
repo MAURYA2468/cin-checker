@@ -120,7 +120,7 @@ function wrapText(text, maxChars) {
 }
 
 function displayField(result, field) {
-  if (result.kind === 'LLP') return 'N/A (LLPIN)';
+  if (result.kind === 'LLP') return 'Not applicable (LLPIN)';
   const val = result[field];
   return val != null && val !== '' ? String(val) : '—';
 }
