@@ -81,6 +81,13 @@ npm test
 4. Choose your branch (for example `main`) and folder **`/ (root)`**, then click **Save**.
 5. GitHub will build the static site and display your live URL in that same **Settings → Pages** panel.
 
+## AI Chat Logs (Unedited)
+
+- **Gemini:** [Share link](https://share.gemini.google/qZnNFc4Q7y5v) · [Markdown export](./ai-chats/gemini-chat.md)
+- **Claude.ai:** [Share link](https://claude.ai/share/236ef461-6572-4714-b692-142b711b969d) · [Markdown export](./ai-chats/claude-chat.md)
+- **Google Antigravity:** [Markdown export](./ai-chats/antigravity/2026-12-27-cin-checker-session.md)
+- **Export notes & redaction disclosure:** [ai-chats/NOTE.md](./ai-chats/NOTE.md)
+
 ## Inspiration & Credits
 
 Animation patterns and UI polish were inspired by two MIT-licensed open-source projects (reimplemented from scratch in vanilla HTML, CSS, and JavaScript with zero dependencies):
