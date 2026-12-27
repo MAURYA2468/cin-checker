@@ -60,6 +60,7 @@ const state = {
   visibleCount: PAGE_SIZE,
   expandedKeys: new Set(),
   guideOpen: false,
+  refOpen: false,
   viewMode: 'auto', // 'auto' | 'table' | 'cards'
   undoFix: null
 };
@@ -101,6 +102,7 @@ const homeGuideBtn = document.getElementById('home-guide-btn');
 const homeRefBtn = document.getElementById('home-ref-btn');
 const guideToggleBtn = document.getElementById('guide-toggle-btn');
 const guideSection = document.getElementById('guide-section');
+const referenceSection = document.getElementById('reference-section');
 const referenceDetails = document.getElementById('reference-details');
 const resultsContainer = document.getElementById('results-container');
 const showMoreWrap = document.getElementById('show-more-wrap');
@@ -405,10 +407,11 @@ function updateUI() {
   resultsMetaRow.hidden = !hasResults;
   homeHero.hidden = hasResults;
   guideSection.hidden = !state.guideOpen;
+  if (referenceSection) referenceSection.hidden = !state.refOpen;
   guideToggleBtn.setAttribute('aria-expanded', String(state.guideOpen));
   guideToggleBtn.textContent = state.guideOpen ? 'Hide guide' : 'How to read a CIN';
   homeGuideBtn.setAttribute('aria-expanded', String(state.guideOpen));
-  homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
+  homeRefBtn.setAttribute('aria-expanded', String(state.refOpen && referenceDetails.open));
 
   viewTableBtn.setAttribute('aria-pressed', String(effectiveView === 'table'));
   viewCardsBtn.setAttribute('aria-pressed', String(effectiveView === 'cards'));
@@ -564,6 +567,7 @@ function executeCheck(text, { scroll = false, quiet = false, isTyping = false } 
   state.sortDir = 'asc';
   searchInput.value = '';
   state.guideOpen = false;
+  state.refOpen = false;
   animateNextStagger = true;
 
   if (!state.allResults.length) {
@@ -921,6 +925,7 @@ function clearAll() {
   state.visibleCount = PAGE_SIZE;
   state.expandedKeys.clear();
   state.guideOpen = false;
+  state.refOpen = false;
   if (window.location.hash.startsWith('#list=')) {
     history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
   }
@@ -1304,18 +1309,18 @@ homeGuideBtn.addEventListener('click', () => {
 });
 
 homeRefBtn.addEventListener('click', () => {
-  const willOpen = !(state.guideOpen && referenceDetails.open);
-  state.guideOpen = willOpen;
-  referenceDetails.open = willOpen;
+  const willOpen = !state.refOpen;
+  state.refOpen = willOpen;
+  if (willOpen) referenceDetails.open = true;
   updateUI();
   if (willOpen) {
-    toggleDisclosure(guideSection, 280);
+    toggleDisclosure(referenceSection || referenceDetails, 280);
     referenceDetails.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
   }
 });
 
 referenceDetails.addEventListener('toggle', () => {
-  homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
+  homeRefBtn.setAttribute('aria-expanded', String(state.refOpen && referenceDetails.open));
   if (referenceDetails.open) toggleDisclosure(refContent, 280);
 });
 
