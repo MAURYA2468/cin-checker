@@ -31,14 +31,19 @@ import {
 import {
   prefersReducedMotion,
   revealHeadingWords,
-  animateGroup,
-  animateNumber,
+  staggerRows,
+  animateCount,
   attachSlidingIndicator,
   animateProportionBar,
-  animateDisclosureOpen,
+  toggleDisclosure,
   animatePopover,
+  animateViewSwap,
+  pulseRow,
+  blendTheme,
+  flashCopySuccess,
   attachSpotlight,
-  attachScrollProgress
+  attachScrollProgress,
+  cancelRowAnimations
 } from './motion.js';
 
 const PAGE_SIZE = 200;
@@ -137,7 +142,8 @@ const filterPills = Array.from(document.querySelectorAll('.pill[data-filter]'));
 let toastTimer = null;
 let feedbackTimer = null;
 const prevSummaryCounts = { total: 0, valid: 0, warning: 0, invalid: 0 };
-let lastAnimatedResultsRef = null;
+let suppressRowStagger = false;
+let animateNextStagger = false;
 
 function showToast(msg, { toast = true, withUndo = false } = {}) {
   statusToast.textContent = msg;
@@ -149,13 +155,16 @@ function showToast(msg, { toast = true, withUndo = false } = {}) {
       feedbackText.textContent = msg;
       feedbackUndoBtn.hidden = !withUndo;
       feedbackBar.hidden = false;
+      document.body.classList.add('has-feedback-toast');
       feedbackTimer = setTimeout(() => {
         if (!feedbackUndoBtn.hidden && state.undoFix) return;
         feedbackBar.hidden = true;
+        document.body.classList.remove('has-feedback-toast');
       }, withUndo ? 6000 : 3200);
     }
   } else {
     feedbackBar.hidden = true;
+    document.body.classList.remove('has-feedback-toast');
   }
 }
 
@@ -168,6 +177,32 @@ const filterIndicator = attachSlidingIndicator(filterPillsWrap, '.pill.is-active
 const viewIndicator = attachSlidingIndicator(viewToggleWrap, '.view-btn[aria-pressed="true"]');
 attachSpotlight(summaryGrid, '.stat-card');
 attachScrollProgress(scrollProgressBar);
+
+// Keep --header-h and --toolbar-h accurate for duplicate-jump sticky clearance
+const siteHeader = document.querySelector('.site-header');
+let lastHeaderH = -1;
+let lastToolbarH = -1;
+function syncStickyOffsets() {
+  if (siteHeader) {
+    const nextHeaderH = Math.round(siteHeader.getBoundingClientRect().height);
+    if (nextHeaderH !== lastHeaderH) {
+      lastHeaderH = nextHeaderH;
+      document.documentElement.style.setProperty('--header-h', `${nextHeaderH}px`);
+    }
+  }
+  const toolbarSticky = toolbar && !toolbar.hidden && getComputedStyle(toolbar).position === 'sticky';
+  const nextToolbarH = toolbarSticky ? Math.round(toolbar.getBoundingClientRect().height) : 0;
+  if (nextToolbarH !== lastToolbarH) {
+    lastToolbarH = nextToolbarH;
+    document.documentElement.style.setProperty('--toolbar-h', `${nextToolbarH}px`);
+  }
+}
+if (typeof ResizeObserver !== 'undefined') {
+  const stickyRo = new ResizeObserver(syncStickyOffsets);
+  if (siteHeader) stickyRo.observe(siteHeader);
+  if (toolbar) stickyRo.observe(toolbar);
+}
+syncStickyOffsets();
 
 let autoCheckTimer = null;
 let isComposing = false;
@@ -353,7 +388,7 @@ function handleJumpToDuplicate(result) {
   }
 
   resultsContainer.querySelectorAll('.is-jump-highlight').forEach((n) => n.classList.remove('is-jump-highlight'));
-  rowEl.classList.add('is-jump-highlight');
+  pulseRow(rowEl, 700);
   clearTimeout(jumpHighlightTimer);
   jumpHighlightTimer = setTimeout(() => {
     rowEl.classList.remove('is-jump-highlight');
@@ -381,11 +416,12 @@ function updateUI() {
     pill.classList.toggle('is-active', pill.dataset.filter === state.filter);
   }
 
-  const isFreshResults = hasResults && state.allResults !== lastAnimatedResultsRef;
-  if (isFreshResults) {
-    lastAnimatedResultsRef = state.allResults;
-  } else if (!hasResults) {
-    lastAnimatedResultsRef = null;
+  const skipStagger = suppressRowStagger;
+  suppressRowStagger = false;
+  const shouldStagger = hasResults && (animateNextStagger || !skipStagger);
+  animateNextStagger = false;
+
+  if (!hasResults) {
     prevSummaryCounts.total = 0;
     prevSummaryCounts.valid = 0;
     prevSummaryCounts.warning = 0;
@@ -395,10 +431,11 @@ function updateUI() {
   renderSummary(summaryGrid, summaryWrap, proportionBar, state.allResults, state.filter, (filter) => {
     state.filter = filter;
     state.visibleCount = PAGE_SIZE;
+    animateNextStagger = true;
     updateUI();
   });
 
-  if (hasResults && isFreshResults) {
+  if (hasResults && !skipStagger) {
     const statCards = Array.from(summaryGrid.querySelectorAll('.stat-card'));
     const nextCounts = {
       total: state.allResults.length,
@@ -409,11 +446,10 @@ function updateUI() {
     const keys = ['total', 'valid', 'warning', 'invalid'];
     statCards.forEach((card, i) => {
       const valEl = card.querySelector('.stat-value');
-      if (valEl) animateNumber(valEl, prevSummaryCounts[keys[i]], nextCounts[keys[i]], 500);
+      if (valEl) animateCount(valEl, prevSummaryCounts[keys[i]], nextCounts[keys[i]], 280);
     });
     Object.assign(prevSummaryCounts, nextCounts);
-    animateGroup(statCards, { stagger: 40, limit: 4 });
-    animateProportionBar(proportionBar, 600);
+    animateProportionBar(proportionBar, 300);
   }
 
   const filtered = getFilteredResults();
@@ -455,7 +491,7 @@ function updateUI() {
               ? rowEl.nextElementSibling
               : rowEl.querySelector('.detail-block'))
           : null;
-        if (detail) animateDisclosureOpen(detail);
+        if (detail) toggleDisclosure(detail, 280);
       }
       const btn = resultsContainer.querySelector(`[data-expand-key="${CSS.escape(key)}"]`);
       if (btn) btn.focus();
@@ -463,9 +499,10 @@ function updateUI() {
     onResetFilters: resetFilters,
     onApplyFix: handleApplyFix,
     onJumpToDuplicate: handleJumpToDuplicate,
-    onCopyJson: async (jsonText) => {
+    onCopyJson: async (jsonText, btnEl) => {
       try {
         await navigator.clipboard.writeText(jsonText);
+        if (btnEl) flashCopySuccess(btnEl, 'Copy');
         showToast('Copied decoded JSON to clipboard.');
       } catch {
         showToast('Could not copy JSON automatically.');
@@ -473,15 +510,17 @@ function updateUI() {
     }
   });
 
-  if (hasResults && isFreshResults) {
+  if (hasResults && shouldStagger) {
     const rows = resultsContainer.querySelectorAll('.data-row, .result-card');
-    animateGroup(rows, { stagger: 40, limit: 15 });
+    staggerRows(rows, { stagger: 10, limit: 12, distance: 8, duration: 240 });
+  } else {
+    cancelRowAnimations();
   }
 
   if (hasResults) {
     requestAnimationFrame(() => {
-      filterIndicator.update(!isFreshResults);
-      viewIndicator.update(!isFreshResults);
+      filterIndicator.update(false);
+      viewIndicator.update(false);
     });
   }
 
@@ -497,7 +536,7 @@ function updateUI() {
   updateComposerMeta();
 }
 
-function executeCheck(text, { scroll = false, quiet = false } = {}) {
+function executeCheck(text, { scroll = false, quiet = false, isTyping = false } = {}) {
   const nextResults = parseList(text);
 
   if (quiet) {
@@ -507,6 +546,8 @@ function executeCheck(text, { scroll = false, quiet = false } = {}) {
     for (const key of Array.from(state.expandedKeys)) {
       if (!validKeys.has(key)) state.expandedKeys.delete(key);
     }
+    suppressRowStagger = isTyping && nextResults.length > 0;
+    animateNextStagger = !isTyping;
     updateUI();
     return;
   }
@@ -522,6 +563,7 @@ function executeCheck(text, { scroll = false, quiet = false } = {}) {
   state.sortDir = 'asc';
   searchInput.value = '';
   state.guideOpen = false;
+  animateNextStagger = true;
 
   if (!state.allResults.length) {
     showToast('No identifiers found in the pasted text.', { toast: true });
@@ -536,21 +578,21 @@ function executeCheck(text, { scroll = false, quiet = false } = {}) {
   }
 }
 
-function runCheck({ scroll = false, quiet = false } = {}) {
+function runCheck({ scroll = false, quiet = false, isTyping = false } = {}) {
   cancelAutoCheck();
   const text = inputEl.value;
   if (!quiet && shouldShowCheckLoader(text)) {
     setLoader(true, 'Checking large list…');
     requestAnimationFrame(() => {
-      executeCheck(text, { scroll, quiet });
+      executeCheck(text, { scroll, quiet, isTyping });
       setLoader(false);
     });
     return;
   }
-  executeCheck(text, { scroll, quiet });
+  executeCheck(text, { scroll, quiet, isTyping });
 }
 
-function scheduleAutoCheck(delay) {
+function scheduleAutoCheck(delay, { isTyping = false } = {}) {
   cancelAutoCheck();
   updateComposerMeta();
   const text = inputEl.value;
@@ -570,7 +612,7 @@ function scheduleAutoCheck(delay) {
   autoCheckTimer = setTimeout(() => {
     autoCheckTimer = null;
     if (shouldAutoCheck(inputEl.value, Boolean(pendingUpload), isComposing)) {
-      runCheck({ quiet: true });
+      runCheck({ quiet: true, isTyping });
     }
   }, delay);
 }
@@ -953,6 +995,7 @@ themeBtn.addEventListener('click', (e) => {
 });
 
 themeDeviceBtn.addEventListener('click', () => {
+  blendTheme();
   themeState.mode = 'device';
   saveThemeState();
   applyThemeState();
@@ -965,6 +1008,7 @@ themeOptionBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     const chosen = btn.dataset.themeOption;
     const polarity = btn.dataset.polarity;
+    blendTheme();
     if (polarity === 'dark' && DARK_THEMES.has(chosen)) {
       themeState.mode = 'dark';
       themeState.lastDark = chosen;
@@ -1040,12 +1084,12 @@ inputEl.addEventListener('compositionstart', () => {
 inputEl.addEventListener('compositionend', () => {
   isComposing = false;
   clearUndoFix();
-  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
+  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING, { isTyping: true });
 });
 
 inputEl.addEventListener('input', () => {
   clearUndoFix();
-  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING);
+  scheduleAutoCheck(AUTO_CHECK_DELAY_TYPING, { isTyping: true });
 });
 
 inputEl.addEventListener('paste', () => {
@@ -1136,13 +1180,21 @@ window.addEventListener('drop', (e) => {
 
 // View toggle (manual choice wins; does not re-parse or lose state)
 viewTableBtn.addEventListener('click', () => {
+  if (state.viewMode === 'table') return;
+  cancelRowAnimations();
   state.viewMode = 'table';
+  animateNextStagger = true;
   updateUI();
+  animateViewSwap(resultsContainer, 220);
 });
 
 viewCardsBtn.addEventListener('click', () => {
+  if (state.viewMode === 'cards') return;
+  cancelRowAnimations();
   state.viewMode = 'cards';
+  animateNextStagger = true;
   updateUI();
+  animateViewSwap(resultsContainer, 220);
 });
 
 let resizeTimer = null;
@@ -1173,7 +1225,7 @@ homeGuideBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
   if (state.guideOpen) {
-    animateDisclosureOpen(guideSection);
+    toggleDisclosure(guideSection, 280);
     guideSection.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
   }
 });
@@ -1184,20 +1236,21 @@ homeRefBtn.addEventListener('click', () => {
   referenceDetails.open = willOpen;
   updateUI();
   if (willOpen) {
-    animateDisclosureOpen(guideSection);
+    toggleDisclosure(guideSection, 280);
     referenceDetails.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
   }
 });
 
 referenceDetails.addEventListener('toggle', () => {
   homeRefBtn.setAttribute('aria-expanded', String(state.guideOpen && referenceDetails.open));
-  if (referenceDetails.open) animateDisclosureOpen(refContent);
+  if (referenceDetails.open) toggleDisclosure(refContent, 280);
 });
 
 filterPills.forEach((pill) => {
   pill.addEventListener('click', () => {
     state.filter = pill.dataset.filter;
     state.visibleCount = PAGE_SIZE;
+    animateNextStagger = true;
     updateUI();
   });
 });
@@ -1214,6 +1267,7 @@ searchInput.addEventListener('input', () => {
 
 showMoreBtn.addEventListener('click', () => {
   state.visibleCount += PAGE_SIZE;
+  animateNextStagger = true;
   updateUI();
 });
 
@@ -1252,6 +1306,7 @@ copyValidBtn.addEventListener('click', async () => {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
+    flashCopySuccess(copyValidBtn);
     showToast('Copied valid lines to clipboard.');
   } catch {
     showToast('Could not copy automatically. Please select and copy from the list.');
@@ -1263,6 +1318,7 @@ copyInvalidBtn.addEventListener('click', async () => {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
+    flashCopySuccess(copyInvalidBtn);
     showToast('Copied invalid lines to clipboard.');
   } catch {
     showToast('Could not copy automatically. Please select and copy from the list.');
@@ -1296,13 +1352,14 @@ shareLinkBtn.addEventListener('click', async () => {
   history.replaceState(null, '', res.url);
   try {
     await navigator.clipboard.writeText(res.url);
+    flashCopySuccess(shareLinkBtn);
     showToast('Share link copied to clipboard.');
   } catch {
     showToast('Share link ready in the address bar.');
   }
 });
 
-// Initialize
+// Initialize (empty state and starter chips stay immediately visible at opacity: 1)
 renderReferenceTables(refContent);
 
 const shared = readSharedTextFromHash();
@@ -1312,7 +1369,6 @@ if (shared) {
 } else {
   updateUI();
   revealHeadingWords(homeHeroTitle, 600);
-  animateGroup(chipBtns, { stagger: 40, limit: 4 });
 }
 
 window.addEventListener('hashchange', () => {

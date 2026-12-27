@@ -129,7 +129,7 @@ function makeJsonCodeBlock(result, onCopyJson) {
         className: 'btn btn-secondary btn-sm code-block-copy',
         onClick: (e) => {
           e.stopPropagation();
-          if (onCopyJson) onCopyJson(jsonText);
+          if (onCopyJson) onCopyJson(jsonText, e.currentTarget);
         },
         text: 'Copy'
       }),
