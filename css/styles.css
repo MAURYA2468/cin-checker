@@ -1269,6 +1269,13 @@ a {
   min-width: 0;
 }
 
+.results-meta-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
 .results-meta {
   font-size: var(--text-sm);
   color: var(--muted);

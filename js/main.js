@@ -101,6 +101,7 @@ const homeHero = document.getElementById('home-hero');
 const homeGuideBtn = document.getElementById('home-guide-btn');
 const homeRefBtn = document.getElementById('home-ref-btn');
 const guideToggleBtn = document.getElementById('guide-toggle-btn');
+const refToggleBtn = document.getElementById('ref-toggle-btn');
 const guideSection = document.getElementById('guide-section');
 const referenceSection = document.getElementById('reference-section');
 const referenceDetails = document.getElementById('reference-details');
@@ -410,6 +411,10 @@ function updateUI() {
   if (referenceSection) referenceSection.hidden = !state.refOpen;
   guideToggleBtn.setAttribute('aria-expanded', String(state.guideOpen));
   guideToggleBtn.textContent = state.guideOpen ? 'Hide guide' : 'How to read a CIN';
+  if (refToggleBtn) {
+    refToggleBtn.setAttribute('aria-expanded', String(state.refOpen));
+    refToggleBtn.textContent = state.refOpen ? 'Hide codes' : 'Code reference';
+  }
   homeGuideBtn.setAttribute('aria-expanded', String(state.guideOpen));
   homeRefBtn.setAttribute('aria-expanded', String(state.refOpen && referenceDetails.open));
 
@@ -1286,6 +1291,17 @@ guideToggleBtn.addEventListener('click', () => {
   state.guideOpen = !state.guideOpen;
   updateUI();
 });
+
+if (refToggleBtn) {
+  refToggleBtn.addEventListener('click', () => {
+    state.refOpen = !state.refOpen;
+    if (state.refOpen) referenceDetails.open = true;
+    updateUI();
+    if (state.refOpen && referenceSection) {
+      toggleDisclosure(referenceSection, 280);
+    }
+  });
+}
 
 undoBtn.addEventListener('click', handleUndoFix);
 feedbackUndoBtn.addEventListener('click', handleUndoFix);
