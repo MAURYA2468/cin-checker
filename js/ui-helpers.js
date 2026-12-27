@@ -138,3 +138,217 @@ export function applySuggestionToText(fullText, lineNumber, rawToken, suggestion
   parts[idx] = line.slice(0, at) + suggestion + line.slice(at + rawToken.length);
   return { ok: true, nextText: parts.join('') };
 }
+
+export function applyAllSafeFixes(fullText, results) {
+  let nextText = String(fullText ?? '');
+  let count = 0;
+  for (const r of results || []) {
+    if (!r || !r.suggestion) continue;
+    const step = applySuggestionToText(nextText, r.line, r.raw, r.suggestion);
+    if (step.ok) {
+      nextText = step.nextText;
+      count++;
+    }
+  }
+  return { ok: count > 0, count, nextText };
+}
+
+export function countSafeFixes(fullText, results) {
+  return applyAllSafeFixes(fullText, results).count;
+}
+
+export function removeDuplicatesFromText(fullText, results) {
+  const text = String(fullText ?? '');
+  const dupsByLine = new Map();
+  let dupTotal = 0;
+
+  for (const r of results || []) {
+    if (!r || !r.duplicateOf) continue;
+    dupTotal++;
+    if (!dupsByLine.has(r.line)) dupsByLine.set(r.line, []);
+    dupsByLine.get(r.line).push(r);
+  }
+  if (!dupTotal) return { ok: false, count: 0, nextText: text };
+
+  const allByLine = new Map();
+  for (const r of results || []) {
+    if (!r) continue;
+    if (!allByLine.has(r.line)) allByLine.set(r.line, []);
+    allByLine.get(r.line).push(r);
+  }
+
+  const parts = text.split(/(\r\n|\r|\n)/);
+  const out = [];
+  let removed = 0;
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const lineText = parts[i];
+    const lineEnd = parts[i + 1] ?? '';
+    const lineNum = i / 2 + 1;
+    const lineDups = dupsByLine.get(lineNum);
+
+    if (!lineDups || !lineDups.length) {
+      out.push(lineText, lineEnd);
+      continue;
+    }
+
+    const lineAll = allByLine.get(lineNum) || [];
+    if (lineAll.length === lineDups.length) {
+      // Every entry on this line is a duplicate — drop the whole line.
+      removed += lineDups.length;
+      continue;
+    }
+
+    // Remove only duplicate tokens on a multi-ID line without damaging other IDs.
+    const normalize = (s) => String(s ?? '').trim().toUpperCase().replace(/\.+$/, '');
+    const seenKeep = new Map();
+    for (const r of lineAll) {
+      if (!r.duplicateOf) seenKeep.set(r.value, (seenKeep.get(r.value) || 0) + 1);
+    }
+
+    const hasDelim = /[,;\t|]/.test(lineText);
+    if (hasDelim) {
+      const segments = lineText.split(/([,;\t|]+)/);
+      const kept = [];
+      const prefixStrip = lineText.match(/^\s*\d{1,4}[.)]\s+/);
+      let firstPrefix = prefixStrip ? prefixStrip[0] : '';
+
+      for (let s = 0; s < segments.length; s += 2) {
+        const seg = segments[s];
+        const cleanSeg = s === 0 && firstPrefix ? seg.slice(firstPrefix.length) : seg;
+        const rawTrim = cleanSeg.trim();
+        if (!rawTrim) continue;
+
+        const key = normalize(rawTrim);
+        const dupIdx = lineDups.findIndex((d) => d.value === key || normalize(d.raw) === key);
+        if (dupIdx !== -1 && !seenKeep.get(key)) {
+          lineDups.splice(dupIdx, 1);
+          removed++;
+          continue;
+        }
+        if (dupIdx !== -1 && seenKeep.get(key) > 0) {
+          seenKeep.set(key, seenKeep.get(key) - 1);
+        }
+        kept.push((s === 0 && firstPrefix ? firstPrefix : '') + rawTrim);
+        firstPrefix = '';
+      }
+      out.push(kept.join(', '), lineEnd);
+    } else {
+      const tokens = lineText.trim().split(/\s+/);
+      const kept = [];
+      for (const tok of tokens) {
+        const key = normalize(tok);
+        const dupIdx = lineDups.findIndex((d) => d.value === key || normalize(d.raw) === key);
+        if (dupIdx !== -1 && !seenKeep.get(key)) {
+          lineDups.splice(dupIdx, 1);
+          removed++;
+          continue;
+        }
+        if (dupIdx !== -1 && seenKeep.get(key) > 0) {
+          seenKeep.set(key, seenKeep.get(key) - 1);
+        }
+        kept.push(tok);
+      }
+      if (kept.length) out.push(kept.join(' '), lineEnd);
+    }
+  }
+
+  // Clean dangling trailing line break if the last line was dropped.
+  if (out.length >= 2 && out[out.length - 1] !== '' && out[out.length - 2] === '') {
+    out.pop();
+  }
+
+  return { ok: removed > 0, count: removed, nextText: out.join('') };
+}
+
+const STATUS_RANK = { invalid: 0, warning: 1, valid: 2 };
+
+export function sortResults(results, sortKey = 'line', sortDir = 'asc') {
+  const dir = sortDir === 'desc' ? -1 : 1;
+  const list = [...(results || [])];
+
+  list.sort((a, b) => {
+    if (sortKey === 'line') {
+      return (a.line - b.line) * dir;
+    }
+    if (sortKey === 'value') {
+      const cmp = String(a.value || '').localeCompare(String(b.value || ''), 'en', { sensitivity: 'base' });
+      return cmp !== 0 ? cmp * dir : a.line - b.line;
+    }
+    if (sortKey === 'status') {
+      const cmp = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
+      return cmp !== 0 ? cmp * dir : a.line - b.line;
+    }
+    if (sortKey === 'state') {
+      const sa = a.kind === 'Company' && a.state && a.state !== 'Not applicable (LLPIN)' ? a.state : '';
+      const sb = b.kind === 'Company' && b.state && b.state !== 'Not applicable (LLPIN)' ? b.state : '';
+      if (!sa && !sb) return a.line - b.line;
+      if (!sa) return 1;
+      if (!sb) return -1;
+      const cmp = sa.localeCompare(sb, 'en', { sensitivity: 'base' });
+      return cmp !== 0 ? cmp * dir : a.line - b.line;
+    }
+    if (sortKey === 'year') {
+      const ya = typeof a.year === 'number' ? a.year : NaN;
+      const yb = typeof b.year === 'number' ? b.year : NaN;
+      if (Number.isNaN(ya) && Number.isNaN(yb)) return a.line - b.line;
+      if (Number.isNaN(ya)) return 1;
+      if (Number.isNaN(yb)) return -1;
+      return ya !== yb ? (ya - yb) * dir : a.line - b.line;
+    }
+    return a.line - b.line;
+  });
+
+  return list;
+}
+
+export function computeInsights(results) {
+  const statesMap = new Map();
+  const typesMap = new Map();
+  const decadesMap = new Map();
+
+  for (const r of results || []) {
+    if (!r || r.kind !== 'Company') continue;
+    if (r.state && r.state !== 'Not applicable (LLPIN)') {
+      statesMap.set(r.state, (statesMap.get(r.state) || 0) + 1);
+    }
+    if (r.type && r.type !== 'Not applicable (LLPIN)') {
+      typesMap.set(r.type, (typesMap.get(r.type) || 0) + 1);
+    }
+    if (typeof r.year === 'number') {
+      const decade = Math.floor(r.year / 10) * 10;
+      const label = `${decade}s`;
+      decadesMap.set(label, (decadesMap.get(label) || 0) + 1);
+    }
+  }
+
+  const toSorted = (map) =>
+    Array.from(map.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  return {
+    states: toSorted(statesMap),
+    types: toSorted(typesMap),
+    decades: toSorted(decadesMap)
+  };
+}
+
+export function matchesInsightFilter(result, insightFilter) {
+  if (!insightFilter) return true;
+  if (!result || result.kind !== 'Company') return false;
+  if (insightFilter.kind === 'state') return result.state === insightFilter.value;
+  if (insightFilter.kind === 'type') return result.type === insightFilter.value;
+  if (insightFilter.kind === 'decade') {
+    if (typeof result.year !== 'number') return false;
+    return `${Math.floor(result.year / 10) * 10}s` === insightFilter.value;
+  }
+  return true;
+}
+
+export function getLinesTextByStatus(results, status) {
+  return (results || [])
+    .filter((r) => r.status === status)
+    .map((r) => r.value)
+    .join('\n');
+}

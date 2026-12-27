@@ -1,6 +1,6 @@
 import { parseList, filterResults } from './parser.js';
-import { renderSummary, renderResults, renderReferenceTables } from './ui.js';
-import { downloadCsv, getInvalidLinesText, buildShareUrl, readSharedTextFromHash } from './export.js';
+import { renderSummary, renderResults, renderInsights, renderReferenceTables } from './ui.js';
+import { downloadCsv, buildShareUrl, readSharedTextFromHash } from './export.js';
 import { downloadPdf } from './pdf-export.js';
 import { formatPdfStatusBanner } from './pdf-import.js';
 import {
@@ -18,7 +18,13 @@ import {
   getPresetById,
   getEffectiveViewMode,
   getStaleResultsState,
-  applySuggestionToText
+  applySuggestionToText,
+  applyAllSafeFixes,
+  countSafeFixes,
+  removeDuplicatesFromText,
+  sortResults,
+  matchesInsightFilter,
+  getLinesTextByStatus
 } from './ui-helpers.js';
 
 const PAGE_SIZE = 200;
@@ -28,6 +34,9 @@ const state = {
   lastCheckedText: '',
   filter: 'all',
   search: '',
+  insightFilter: null, // { kind: 'state' | 'type' | 'decade', value }
+  sortKey: 'line',
+  sortDir: 'asc',
   visibleCount: PAGE_SIZE,
   expandedKeys: new Set(),
   guideOpen: false,
@@ -67,10 +76,18 @@ const resultsContainer = document.getElementById('results-container');
 const showMoreWrap = document.getElementById('show-more-wrap');
 const showMoreBtn = document.getElementById('show-more-btn');
 const searchInput = document.getElementById('search-input');
+const copyValidBtn = document.getElementById('copy-valid-btn');
 const copyInvalidBtn = document.getElementById('copy-invalid-btn');
 const exportCsvBtn = document.getElementById('export-csv-btn');
 const exportPdfBtn = document.getElementById('export-pdf-btn');
 const shareLinkBtn = document.getElementById('share-link-btn');
+const bulkActionsRow = document.getElementById('bulk-actions-row');
+const applyAllFixesBtn = document.getElementById('apply-all-fixes-btn');
+const removeDupsBtn = document.getElementById('remove-dups-btn');
+const insightFilterChip = document.getElementById('insight-filter-chip');
+const insightsPanel = document.getElementById('insights-panel');
+const insightsContent = document.getElementById('insights-content');
+const refSearchInput = document.getElementById('ref-search-input');
 const themeBtn = document.getElementById('theme-btn');
 const themePanel = document.getElementById('theme-panel');
 const themeDeviceBtn = document.getElementById('theme-device-btn');
@@ -108,7 +125,7 @@ function cancelAutoCheck() {
   autoCheckTimer = null;
 }
 
-function syncActionButtons(filteredCount = getFilteredResults().length) {
+function syncActionButtons(filtered = getFilteredResults()) {
   const hasResults = state.allResults.length > 0;
   const stale = getStaleResultsState(inputEl.value, state.lastCheckedText, hasResults);
   if (pendingUpload || !stale.note) {
@@ -118,11 +135,33 @@ function syncActionButtons(filteredCount = getFilteredResults().length) {
     autoCheckNote.hidden = false;
     autoCheckNote.textContent = stale.note;
   }
+  const filteredCount = filtered.length;
   const disableExports = !hasResults || stale.isStale || filteredCount === 0;
-  copyInvalidBtn.disabled = !hasResults || stale.isStale || !state.allResults.some((r) => r.status === 'invalid');
+  copyValidBtn.disabled = !hasResults || stale.isStale || !filtered.some((r) => r.status === 'valid');
+  copyInvalidBtn.disabled = !hasResults || stale.isStale || !filtered.some((r) => r.status === 'invalid');
   exportCsvBtn.disabled = disableExports;
   exportPdfBtn.disabled = disableExports;
   shareLinkBtn.disabled = !hasResults || stale.isStale;
+
+  const safeFixCount = hasResults && !stale.isStale ? countSafeFixes(inputEl.value, state.allResults) : 0;
+  const dupCount = hasResults && !stale.isStale ? state.allResults.filter((r) => Boolean(r.duplicateOf)).length : 0;
+  const hasInsightChip = Boolean(state.insightFilter);
+
+  applyAllFixesBtn.hidden = safeFixCount === 0;
+  applyAllFixesBtn.textContent = `Apply all safe fixes (${safeFixCount.toLocaleString('en-IN')})`;
+  applyAllFixesBtn.disabled = stale.isStale;
+
+  removeDupsBtn.hidden = dupCount === 0;
+  removeDupsBtn.textContent = `Remove duplicates (${dupCount.toLocaleString('en-IN')})`;
+  removeDupsBtn.disabled = stale.isStale;
+
+  insightFilterChip.hidden = !hasInsightChip;
+  if (hasInsightChip) {
+    insightFilterChip.textContent = `${state.insightFilter.kind}: ${state.insightFilter.value} ×`;
+    insightFilterChip.setAttribute('aria-label', `Remove ${state.insightFilter.kind} filter ${state.insightFilter.value}`);
+  }
+
+  bulkActionsRow.hidden = applyAllFixesBtn.hidden && removeDupsBtn.hidden && insightFilterChip.hidden;
 }
 
 function updateComposerMeta() {
@@ -139,12 +178,15 @@ function syncUploadPanelVisibility() {
 }
 
 function getFilteredResults() {
-  return filterResults(state.allResults, state.filter, state.search);
+  const base = filterResults(state.allResults, state.filter, state.search)
+    .filter((r) => matchesInsightFilter(r, state.insightFilter));
+  return sortResults(base, state.sortKey, state.sortDir);
 }
 
 function resetFilters() {
   state.filter = 'all';
   state.search = '';
+  state.insightFilter = null;
   searchInput.value = '';
   state.visibleCount = PAGE_SIZE;
   updateUI();
@@ -185,6 +227,38 @@ function handleUndoFix() {
   showToast('Fix undone.');
 }
 
+function handleApplyAllSafeFixes() {
+  const previousText = inputEl.value;
+  const res = applyAllSafeFixes(previousText, state.allResults);
+  if (!res.ok) return;
+  state.undoFix = { previousText };
+  inputEl.value = res.nextText;
+  runCheck({ quiet: true });
+  undoText.textContent = `Applied ${res.count.toLocaleString('en-IN')} safe fix${res.count === 1 ? '' : 'es'}.`;
+  undoBar.hidden = false;
+}
+
+function handleRemoveDuplicates() {
+  const previousText = inputEl.value;
+  const res = removeDuplicatesFromText(previousText, state.allResults);
+  if (!res.ok) return;
+  state.undoFix = { previousText };
+  inputEl.value = res.nextText;
+  runCheck({ quiet: true });
+  undoText.textContent = `Removed ${res.count.toLocaleString('en-IN')} duplicate${res.count === 1 ? '' : 's'}.`;
+  undoBar.hidden = false;
+}
+
+function handleSort(key) {
+  if (state.sortKey === key) {
+    state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.sortKey = key;
+    state.sortDir = 'asc';
+  }
+  updateUI();
+}
+
 function handleJumpToDuplicate(result) {
   if (!result || !result.duplicateOf) return;
   const targetIdx = state.allResults.findIndex((r) => r.value === result.value && r.line === result.duplicateOf);
@@ -197,6 +271,7 @@ function handleJumpToDuplicate(result) {
   if (filteredIdx === -1) {
     state.filter = 'all';
     state.search = '';
+    state.insightFilter = null;
     searchInput.value = '';
     filtered = getFilteredResults();
     filteredIdx = filtered.indexOf(target);
@@ -255,13 +330,19 @@ function updateUI() {
 
   const filtered = getFilteredResults();
 
+  renderInsights(insightsPanel, insightsContent, state.allResults, state.insightFilter, (nextFilter) => {
+    state.insightFilter = nextFilter;
+    state.visibleCount = PAGE_SIZE;
+    updateUI();
+  });
+
   if (hasResults) {
     const shown = Math.min(state.visibleCount, filtered.length);
     const totalMatches = filtered.length;
     resultsMeta.textContent = totalMatches
       ? `Showing ${shown.toLocaleString('en-IN')} of ${totalMatches.toLocaleString('en-IN')} matching rows.`
       : '0 matching rows.';
-    syncActionButtons(totalMatches);
+    syncActionButtons(filtered);
   }
 
   renderResults(resultsContainer, {
@@ -271,6 +352,9 @@ function updateUI() {
     expandedKeys: state.expandedKeys,
     viewMode: effectiveView,
     inputText: inputEl.value,
+    sortKey: state.sortKey,
+    sortDir: state.sortDir,
+    onSort: handleSort,
     onToggleExpand: (key) => {
       if (state.expandedKeys.has(key)) state.expandedKeys.delete(key);
       else state.expandedKeys.add(key);
@@ -317,6 +401,9 @@ function runCheck({ scroll = false, quiet = false } = {}) {
   state.expandedKeys.clear();
   state.filter = 'all';
   state.search = '';
+  state.insightFilter = null;
+  state.sortKey = 'line';
+  state.sortDir = 'asc';
   searchInput.value = '';
   state.guideOpen = false;
 
@@ -646,6 +733,9 @@ function clearAll() {
   state.lastCheckedText = '';
   state.filter = 'all';
   state.search = '';
+  state.insightFilter = null;
+  state.sortKey = 'line';
+  state.sortDir = 'asc';
   state.visibleCount = PAGE_SIZE;
   state.expandedKeys.clear();
   state.guideOpen = false;
@@ -997,18 +1087,29 @@ exportPdfBtn.addEventListener('click', () => {
   const filtered = getFilteredResults();
   if (!filtered.length) return;
   const searchQuery = state.search.trim();
-  const isFiltered = state.filter !== 'all' || searchQuery.length > 0;
+  const isFiltered = state.filter !== 'all' || searchQuery.length > 0 || Boolean(state.insightFilter);
   const filterLabel = FILTER_LABELS[state.filter] || state.filter;
   const filename = downloadPdf(state.allResults, filtered, {
     isFiltered,
-    filterLabel,
+    filterLabel: state.insightFilter ? `${filterLabel} (${state.insightFilter.kind}: ${state.insightFilter.value})` : filterLabel,
     searchQuery
   });
   showToast(`Exported ${filtered.length.toLocaleString('en-IN')} rows to ${filename}.`);
 });
 
+copyValidBtn.addEventListener('click', async () => {
+  const text = getLinesTextByStatus(getFilteredResults(), 'valid');
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Copied valid lines to clipboard.');
+  } catch {
+    showToast('Could not copy automatically. Please select and copy from the list.');
+  }
+});
+
 copyInvalidBtn.addEventListener('click', async () => {
-  const text = getInvalidLinesText(state.allResults);
+  const text = getLinesTextByStatus(getFilteredResults(), 'invalid');
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -1016,6 +1117,18 @@ copyInvalidBtn.addEventListener('click', async () => {
   } catch {
     showToast('Could not copy automatically. Please select and copy from the list.');
   }
+});
+
+applyAllFixesBtn.addEventListener('click', handleApplyAllSafeFixes);
+removeDupsBtn.addEventListener('click', handleRemoveDuplicates);
+insightFilterChip.addEventListener('click', () => {
+  state.insightFilter = null;
+  state.visibleCount = PAGE_SIZE;
+  updateUI();
+});
+
+refSearchInput.addEventListener('input', () => {
+  renderReferenceTables(refContent, refSearchInput.value);
 });
 
 shareLinkBtn.addEventListener('click', async () => {

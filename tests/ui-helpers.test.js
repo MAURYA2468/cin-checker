@@ -10,7 +10,14 @@ import {
   getStaleResultsState,
   countExactOccurrences,
   canApplySuggestion,
-  applySuggestionToText
+  applySuggestionToText,
+  applyAllSafeFixes,
+  countSafeFixes,
+  removeDuplicatesFromText,
+  sortResults,
+  computeInsights,
+  matchesInsightFilter,
+  getLinesTextByStatus
 } from '../js/ui-helpers.js';
 import { parseEntry, parseList } from '../js/parser.js';
 
@@ -163,4 +170,91 @@ test('canApplySuggestion rejects ambiguous duplicate raw tokens on the same line
   const fixedLine2 = applySuggestionToText(dupSameLine, 2, 'AAA1234', 'AAA-1234');
   assert.equal(fixedLine2.ok, true);
   assert.equal(fixedLine2.nextText, 'AAA1234, AAA1234\nAAA-1234');
+});
+
+test('applyAllSafeFixes applies every safe fix in one batch and skips ambiguous lines', () => {
+  const input = [
+    'AAA1234, U72200KA2O15PTC123456',
+    'AAB1234, AAB1234',
+    'L17110MH1973PLC019786',
+    'AAC-12O4'
+  ].join('\n');
+  const results = parseList(input, 2026);
+  assert.equal(countSafeFixes(input, results), 3);
+
+  const batch = applyAllSafeFixes(input, results);
+  assert.equal(batch.ok, true);
+  assert.equal(batch.count, 3);
+  assert.equal(batch.nextText, [
+    'AAA-1234, U72200KA2015PTC123456',
+    'AAB1234, AAB1234',
+    'L17110MH1973PLC019786',
+    'AAC-1204'
+  ].join('\n'));
+});
+
+test('removeDuplicatesFromText drops duplicate lines and trims multi-ID lines safely', () => {
+  const input = [
+    'L17110MH1973PLC019786',
+    'AAA-1234, L17110MH1973PLC019786',
+    'L17110MH1973PLC019786',
+    'AAB-5678   AAB-5678'
+  ].join('\n');
+  const results = parseList(input, 2026);
+  const deduped = removeDuplicatesFromText(input, results);
+  assert.equal(deduped.ok, true);
+  assert.equal(deduped.count, 3);
+
+  const afterResults = parseList(deduped.nextText, 2026);
+  assert.equal(afterResults.filter((r) => r.duplicateOf).length, 0);
+  assert.deepEqual(
+    afterResults.map((r) => r.value),
+    ['L17110MH1973PLC019786', 'AAA-1234', 'AAB-5678']
+  );
+});
+
+test('sortResults sorts by line, identifier, status, state, and year with N/A last', () => {
+  const input = [
+    'AAA-1234',
+    'U72200KA2015PTC123456',
+    'L17110MH1973PLC019786',
+    'U72200ZZ2015PTC123456'
+  ].join('\n');
+  const results = parseList(input, 2026);
+
+  assert.deepEqual(sortResults(results, 'line', 'asc').map((r) => r.line), [1, 2, 3, 4]);
+  assert.deepEqual(sortResults(results, 'line', 'desc').map((r) => r.line), [4, 3, 2, 1]);
+  assert.equal(sortResults(results, 'value', 'asc')[0].value, 'AAA-1234');
+  assert.equal(sortResults(results, 'status', 'asc')[0].status, 'invalid');
+  assert.equal(sortResults(results, 'status', 'desc')[0].status, 'valid');
+  assert.deepEqual(
+    sortResults(results, 'year', 'asc').map((r) => r.year),
+    [1973, 2015, 2015, 'Not applicable (LLPIN)']
+  );
+  assert.equal(sortResults(results, 'state', 'asc')[0].state, 'Karnataka');
+});
+
+test('computeInsights and matchesInsightFilter group by state, type, and decade', () => {
+  const input = [
+    'L17110MH1973PLC019786',
+    'U72200MH2015PTC123456',
+    'U72200KA2018PTC654321',
+    'AAA-1234'
+  ].join('\n');
+  const results = parseList(input, 2026);
+  const insights = computeInsights(results);
+
+  assert.deepEqual(insights.states, [
+    { label: 'Maharashtra', count: 2 },
+    { label: 'Karnataka', count: 1 }
+  ]);
+  assert.equal(insights.types[0].count, 2);
+  assert.deepEqual(insights.decades, [
+    { label: '2010s', count: 2 },
+    { label: '1970s', count: 1 }
+  ]);
+
+  assert.equal(results.filter((r) => matchesInsightFilter(r, { kind: 'state', value: 'Maharashtra' })).length, 2);
+  assert.equal(results.filter((r) => matchesInsightFilter(r, { kind: 'decade', value: '1970s' })).length, 1);
+  assert.equal(getLinesTextByStatus(results, 'valid').split('\n').length, 4);
 });

@@ -1,6 +1,6 @@
 import { getSegments } from './parser.js';
 import { STATES, UNCONFIRMED_STATES, TYPES } from './rules.js';
-import { computeSummaryCounts, canApplySuggestion } from './ui-helpers.js';
+import { computeSummaryCounts, canApplySuggestion, computeInsights } from './ui-helpers.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -206,6 +206,9 @@ export function renderResults(container, {
   expandedKeys,
   viewMode,
   inputText = '',
+  sortKey = 'line',
+  sortDir = 'asc',
+  onSort,
   onToggleExpand,
   onResetFilters,
   onApplyFix,
@@ -310,18 +313,34 @@ export function renderResults(container, {
       }
     });
 
+    const makeSortTh = (label, key, cls = '') => {
+      const isSorted = sortKey === key;
+      const ariaSort = isSorted ? (sortDir === 'desc' ? 'descending' : 'ascending') : 'none';
+      const arrow = isSorted ? (sortDir === 'desc' ? '▼' : '▲') : '';
+      return el('th', { className: cls, 'aria-sort': ariaSort }, [
+        el('button', {
+          type: 'button',
+          className: 'sort-btn',
+          onClick: () => onSort(key)
+        }, [
+          label,
+          arrow ? el('span', { className: 'sort-indicator', 'aria-hidden': 'true', text: arrow }) : null
+        ])
+      ]);
+    };
+
     const tableWrap = el('div', { className: 'table-wrap' }, [
       el('table', { className: 'results-table' }, [
         el('thead', {}, [
           el('tr', {}, [
-            el('th', { text: 'Line' }),
-            el('th', { text: 'Identifier' }),
+            makeSortTh('Line', 'line'),
+            makeSortTh('Identifier', 'value'),
             el('th', { text: 'Kind' }),
-            el('th', { text: 'Status' }),
+            makeSortTh('Status', 'status'),
             el('th', { text: 'Listing' }),
-            el('th', { text: 'State / ROC' }),
+            makeSortTh('State / ROC', 'state'),
             el('th', { className: 'col-type', text: 'Type' }),
-            el('th', { text: 'Year' }),
+            makeSortTh('Year', 'year'),
             el('th', { text: 'Details' })
           ])
         ]),
@@ -394,27 +413,98 @@ export function renderResults(container, {
   container.replaceChildren(cardsWrap);
 }
 
-export function renderReferenceTables(container) {
-  const makeTable = (obj) => {
+export function renderInsights(panel, container, allResults, insightFilter, onSelectInsight) {
+  if (!allResults.length) {
+    panel.hidden = true;
+    panel.open = false;
+    container.replaceChildren();
+    return;
+  }
+
+  const { states, types, decades } = computeInsights(allResults);
+  if (!states.length && !types.length && !decades.length) {
+    panel.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+
+  panel.hidden = false;
+
+  const makeGroup = (title, kind, items) => {
+    if (!items.length) return null;
+    return el('div', { className: 'insight-group' }, [
+      el('h3', { text: title }),
+      el('div', { className: 'insight-list' }, items.map((item) => {
+        const isActive = Boolean(insightFilter && insightFilter.kind === kind && insightFilter.value === item.label);
+        return el('button', {
+          type: 'button',
+          className: `insight-item ${isActive ? 'is-active' : ''}`.trim(),
+          'aria-pressed': String(isActive),
+          onClick: () => onSelectInsight(isActive ? null : { kind, value: item.label })
+        }, [
+          el('span', { className: 'insight-item-label', text: item.label }),
+          el('span', { className: 'insight-item-count', text: item.count.toLocaleString('en-IN') })
+        ]);
+      }))
+    ]);
+  };
+
+  container.replaceChildren(
+    ...[
+      makeGroup('By State / ROC', 'state', states),
+      makeGroup('By Company Type', 'type', types),
+      makeGroup('By Incorporation Decade', 'decade', decades)
+    ].filter(Boolean)
+  );
+}
+
+export function renderReferenceTables(container, query = '') {
+  const q = String(query ?? '').trim().toLowerCase();
+  const filterEntries = (obj) =>
+    Object.entries(obj).filter(([code, name]) => !q || code.toLowerCase().includes(q) || name.toLowerCase().includes(q));
+
+  const makeTable = (entries) => {
     const tbody = el('tbody');
-    for (const [code, name] of Object.entries(obj)) {
+    for (const [code, name] of entries) {
       tbody.appendChild(el('tr', {}, [el('td', { text: code }), el('td', { text: name })]));
     }
     return el('table', { className: 'ref-table' }, [tbody]);
   };
 
-  container.replaceChildren(
-    el('div', { className: 'ref-group' }, [
+  const stateEntries = filterEntries(STATES);
+  const typeEntries = filterEntries(TYPES);
+  const altEntries = filterEntries(UNCONFIRMED_STATES);
+
+  if (!stateEntries.length && !typeEntries.length && !altEntries.length) {
+    container.replaceChildren(el('p', { className: 'muted ref-note', text: 'No matching codes.' }));
+    return;
+  }
+
+  const groups = [];
+  if (stateEntries.length) {
+    groups.push(el('div', { className: 'ref-group' }, [
       el('h3', { text: 'State / ROC codes' }),
       el('p', { className: 'muted ref-note', text: 'Not verified against official MCA records.' }),
-      makeTable(STATES)
-    ]),
-    el('div', { className: 'ref-group' }, [
-      el('h3', { text: 'Company type codes' }),
-      el('p', { className: 'muted ref-note', text: 'Not verified against official MCA records.' }),
-      makeTable(TYPES),
-      el('h3', { className: 'ref-subhead', text: 'Newer or alternate state / ROC codes (shown with warning)' }),
-      makeTable(UNCONFIRMED_STATES)
-    ])
-  );
+      makeTable(stateEntries)
+    ]));
+  }
+  if (typeEntries.length || altEntries.length) {
+    const children = [];
+    if (typeEntries.length) {
+      children.push(
+        el('h3', { text: 'Company type codes' }),
+        el('p', { className: 'muted ref-note', text: 'Not verified against official MCA records.' }),
+        makeTable(typeEntries)
+      );
+    }
+    if (altEntries.length) {
+      children.push(
+        el('h3', { className: typeEntries.length ? 'ref-subhead' : '', text: 'Newer or alternate state / ROC codes (shown with warning)' }),
+        makeTable(altEntries)
+      );
+    }
+    groups.push(el('div', { className: 'ref-group' }, children));
+  }
+
+  container.replaceChildren(...groups);
 }
