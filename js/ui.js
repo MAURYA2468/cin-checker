@@ -355,7 +355,11 @@ export function renderResults(container, {
       if (isExpanded) {
         tbody.appendChild(
           el('tr', { className: 'detail-row' }, [
-            el('td', { colspan: '9' }, [makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson })])
+            el('td', { colspan: '9' }, [
+              el('div', { className: 'detail-drawer-pin' }, [
+                makeDetailBlock(r, { inputText, onApplyFix, onJumpToDuplicate, onCopyJson })
+              ])
+            ])
           ])
         );
       }

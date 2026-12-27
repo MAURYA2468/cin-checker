@@ -35,7 +35,7 @@
 
   /* Theme swatch reference colours (for menu previews only) */
   --swatch-white: linear-gradient(135deg, #FFFFFF 50%, #1D4ED8 50%);
-  --swatch-cream: linear-gradient(135deg, #FFF6E0 50%, #9D174D 50%);
+  --swatch-cream: linear-gradient(135deg, #FFF6E0 50%, #167a5c 50%);
   --swatch-mint: linear-gradient(135deg, #E8FAF1 50%, #0F766E 50%);
   --swatch-mist: linear-gradient(135deg, #EFEDFF 50%, #6D28D9 50%);
   --swatch-midnight: linear-gradient(135deg, #000000 50%, #38BDF8 50%);
@@ -1726,27 +1726,18 @@ a {
   }
 }
 
-/* 10. Scroll Progress bar directly under header */
+/* 10. Scroll Progress bar aligned inside header bottom edge */
 .scroll-progress {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--accent);
   transform-origin: left center;
   transform: scaleX(0);
   pointer-events: none;
   z-index: 31;
-}
-
-/* 10b. Progressive blur / fade edges on horizontal filter row */
-@media (max-width: 639px) {
-  .filter-pills {
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
-    padding-inline: 10px;
-  }
 }
 
 /* 12. Loader & Text Shimmer */
@@ -2054,8 +2045,62 @@ html.theme-transitioning .feedback-bar {
 
 .results-table tr.detail-row td {
   background: var(--surface);
-  padding: 0.875rem 1rem 1rem;
+  padding: 0;
   border-bottom: 1px solid var(--control-border);
+}
+
+.detail-drawer-pin {
+  box-sizing: border-box;
+  padding: 0.875rem 1rem 1rem;
+  min-width: 0;
+}
+
+/* Pin expanded table drawer inside the visible horizontal scroll viewport on < 900px */
+@media (max-width: 899px) {
+  .detail-drawer-pin {
+    position: sticky;
+    left: 0;
+    width: var(--table-wrap-w, 100%);
+    max-width: 100%;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .detail-drawer-pin .detail-block,
+  .detail-drawer-pin .detail-issues,
+  .detail-drawer-pin .fix-row,
+  .detail-drawer-pin .steps-list {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+/* Compact 2-column segment grid inside pinned table drawer on narrow phones */
+@media (max-width: 519px) {
+  .detail-drawer-pin .decoder-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4375rem;
+  }
+
+  .detail-drawer-pin .seg {
+    flex: none;
+    padding: 0.375rem 0.5rem;
+  }
+
+  .detail-drawer-pin .seg:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .detail-drawer-pin .seg-text {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-width: 350px) {
+  .detail-drawer-pin .decoder-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .col-line,
@@ -2474,43 +2519,68 @@ html.theme-transitioning .feedback-bar {
     display: none;
   }
 
-  .toolbar {
-    padding: 0.5rem 0.625rem;
+  .results-section {
+    gap: 0.5rem;
+  }
+
+  .summary-grid {
     gap: 0.4375rem;
   }
 
-  .toolbar-top {
-    gap: 0.375rem;
+  .stat-card {
+    padding: 0.4375rem 0.625rem;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0.5rem;
+    gap: 0.4375rem 0.5rem;
+  }
+
+  .toolbar-top,
+  .toolbar-bottom {
+    display: contents;
   }
 
   .filter-pills {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    order: 1;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    overflow-x: visible;
     max-width: 100%;
     width: 100%;
-    padding-bottom: 0.125rem;
-    -webkit-overflow-scrolling: touch;
+    gap: 0.3125rem;
   }
 
   .filter-pills .pill {
     flex: 0 0 auto;
+    padding: 0 0.625rem;
+    font-size: 0.8125rem;
     white-space: nowrap;
   }
 
-  .view-toggle {
-    margin-inline-start: auto;
-  }
-
-  .toolbar-bottom {
-    gap: 0.4375rem;
+  .search-input {
+    order: 2;
+    flex: 1 1 100%;
+    width: 100%;
   }
 
   .mobile-actions-btn {
+    order: 3;
     display: inline-flex;
-    flex-shrink: 0;
+    flex: 0 0 auto;
+  }
+
+  .view-toggle {
+    order: 4;
+    margin-inline-start: auto;
   }
 
   .toolbar-actions-panel {
+    order: 5;
     display: none;
     width: 100%;
     flex-direction: column;
@@ -2521,6 +2591,10 @@ html.theme-transitioning .feedback-bar {
 
   .toolbar-actions-panel.is-open {
     display: flex;
+  }
+
+  .active-filter-chip {
+    order: 6;
   }
 
   .toolbar-actions {
@@ -2536,8 +2610,27 @@ html.theme-transitioning .feedback-bar {
     padding-top: 0;
   }
 
+  .insights-panel summary {
+    padding: 0.375rem 0;
+  }
+
+  .results-meta-row {
+    gap: 0.25rem 0.5rem;
+  }
+
+  .results-container {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  .back-to-top-btn {
+    width: 2.5rem;
+    height: 2.5rem;
+    inset-inline-end: max(0.75rem, env(safe-area-inset-right));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
   .feedback-bar {
-    bottom: max(4.5rem, env(safe-area-inset-bottom));
+    bottom: max(4rem, env(safe-area-inset-bottom));
     max-width: calc(100vw - 2rem);
   }
 }
